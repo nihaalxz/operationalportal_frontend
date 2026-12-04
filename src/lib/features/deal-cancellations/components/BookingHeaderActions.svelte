@@ -28,6 +28,10 @@
 		normStatus === 'pending' ||
 			normStatus === 'under review' ||
 			normStatus === 'under_review' ||
+			normStatus === 'document update requested' ||
+			normStatus === 'document_update_requested' ||
+			normStatus === 'documents resubmitted' ||
+			normStatus === 'documents_resubmitted' ||
 			normStatus === 'operator work complete' ||
 			normStatus === 'operator_work_complete'
 	);
