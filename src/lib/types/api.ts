@@ -56,6 +56,39 @@ export interface ClaimAssignmentRequest {
   remarks?: string | null;
 }
 
+export interface AdminAssignRequest {
+  entityType: string;
+  entityId: number;
+  entityDocumentNumber?: string | null;
+  targetUserId: number;
+  remarks?: string | null;
+}
+
+export interface OperatorActiveItemResponse {
+  assignmentId: number;
+  entityType: string;
+  entityId: number;
+  entityDocumentNumber?: string | null;
+  assignedAt: string;
+  remarks?: string | null;
+}
+
+export interface OperatorWorkloadOverviewResponse {
+  userId: number;
+  name: string;
+  email: string;
+  userType: string;
+  isActive: boolean;
+  visaActive: number;
+  visaLimit: number;
+  vfsActive: number;
+  vfsLimit: number;
+  holidayActive: number;
+  holidayLimit: number;
+  completedTodayCount: number;
+  activeItems: OperatorActiveItemResponse[];
+}
+
 // Generic pagination envelope
 export interface PagedResponse<T> {
   items: T[];
@@ -131,6 +164,8 @@ export interface GovtFeeDetailResponse {
   supplier_id?: number | null;
   supplierName?: string | null;
   govt_fee_description?: string | null;
+  accountsPaymentId?: number | null;
+  accounts_payment_id?: number | null;
   createdAt?: string | null;
 }
 
@@ -187,6 +222,9 @@ export interface VfsAppointmentSummaryResponse {
   appointmentDate: string | null;
   createdAt: string | null;
   updatedAt?: string | null;
+  isDealClosed?: boolean;
+  operationClosed?: boolean;
+  operation_closed?: boolean;
 }
 
 export interface VfsAppointmentDetailResponse {
@@ -220,6 +258,9 @@ export interface VfsAppointmentDetailResponse {
   vfsAppId?: string | null;
   supplierName?: string | null;
   salesReturnAmount?: number | null;
+  isDealClosed?: boolean;
+  operationClosed?: boolean;
+  operation_closed?: boolean;
   govtFees?: GovtFeeDetailResponse[];
 }
 
@@ -237,6 +278,9 @@ export interface HolidayPackageSummaryResponse {
   profit: number;
   createdAt: string | null;
   updatedAt?: string | null;
+  isDealClosed?: boolean;
+  operationClosed?: boolean;
+  operation_closed?: boolean;
 }
 
 export interface HolidayPackageDetailResponse {
@@ -265,6 +309,9 @@ export interface HolidayPackageDetailResponse {
   processingStatus: string;
   createdAt: string | null;
   updatedAt: string | null;
+  isDealClosed?: boolean;
+  operationClosed?: boolean;
+  operation_closed?: boolean;
   govtFees?: GovtFeeDetailResponse[];
   documents: HolidayPackageDocumentResponse[];
 }
@@ -274,4 +321,43 @@ export interface HolidayPackageDocumentResponse {
   documentPath: string;
   documentType: string;
   createdAt: string | null;
+}
+
+export interface DealCancellationResponse {
+  id: number;
+  serviceType: 'Visa' | 'VFS' | 'Holiday' | string;
+  entityId: number;
+  documentNumber?: string | null;
+  clientType: 'customer' | 'agent' | string;
+  headId?: number | null;
+  agentId?: number | null;
+  recipientName: string;
+  payableAmount: number;
+  approvedSupplierCost: number;
+  additionalDeduction: number;
+  recreditAmount: number;
+  reason?: string | null;
+  status: 'Pending' | 'Approved' | 'Rejected' | string;
+  requestedByUserId: number;
+  requestedByName: string;
+  requestedAt: string;
+  reviewedByUserId?: number | null;
+  reviewedByName?: string | null;
+  reviewedAt?: string | null;
+  reviewNote?: string | null;
+}
+
+export interface DealCancellationSummaryCounts {
+  pendingCount: number;
+  pendingTotalAmount: number;
+  approvedCount: number;
+  rejectedCount: number;
+}
+
+export interface DealCancellationListResponse {
+  items: DealCancellationResponse[];
+  totalCount: number;
+  page: number;
+  pageSize: number;
+  summary: DealCancellationSummaryCounts;
 }

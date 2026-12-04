@@ -5,8 +5,10 @@
 	import StatusBadge from '$lib/components/StatusBadge.svelte';
 	import { formatAmount, formatDate } from '$lib/utils';
 	import type { PendingQueueItem } from '../types/assignment-types';
-	import { fetchWorkloadSummary } from '../api/assignments-api';
+	import { fetchWorkloadSummary, fetchOperatorsOverview, adminAssignOperation } from '../api/assignments-api';
 	import type { OperatorWorkloadSummary } from '../api/assignments-api';
+	import type { OperatorWorkloadOverviewResponse } from '$lib/types/api';
+	import { isOperationalAdmin } from '$lib/stores/auth';
 
 	let {
 		items = [],
@@ -25,14 +27,56 @@
 	} = $props();
 
 	let workload = $state<OperatorWorkloadSummary | null>(null);
+	let operators = $state<OperatorWorkloadOverviewResponse[]>([]);
+	let assigningKey = $state<string | null>(null);
 
 	async function loadWorkload() {
 		workload = await fetchWorkloadSummary();
 	}
 
+	async function loadOperators() {
+		if ($isOperationalAdmin) {
+			operators = await fetchOperatorsOverview();
+		}
+	}
+
 	onMount(() => {
 		loadWorkload();
+		loadOperators();
 	});
+
+	function getOperatorCurrentCount(op: OperatorWorkloadOverviewResponse, entityType: string): string {
+		const type = entityType.toUpperCase();
+		if (type.includes('VISA')) return `${op.visaActive}/${op.visaLimit}`;
+		if (type.includes('VFS')) return `${op.vfsActive}/${op.vfsLimit}`;
+		if (type.includes('HOLIDAY')) return `${op.holidayActive}/${op.holidayLimit}`;
+		return '';
+	}
+
+	async function handleAdminAssign(item: PendingQueueItem, targetUserIdStr: string) {
+		if (!targetUserIdStr) return;
+		const targetUserId = parseInt(targetUserIdStr, 10);
+		if (isNaN(targetUserId) || targetUserId <= 0) return;
+
+		const key = `${item.entityType}_${item.entityId}`;
+		assigningKey = key;
+		try {
+			await adminAssignOperation(
+				item.entityType,
+				item.entityId,
+				targetUserId,
+				item.refNo
+			);
+			await loadOperators();
+			if (onClaimSuccess) onClaimSuccess();
+		} catch (err: any) {
+			if (onClaimError) {
+				onClaimError(err?.message || 'Failed to assign application');
+			}
+		} finally {
+			assigningKey = null;
+		}
+	}
 
 	function checkLimit(entityType: string): { isLimitReached: boolean; limitText: string } {
 		if (!workload) return { isLimitReached: false, limitText: '' };
@@ -54,7 +98,34 @@
 	}
 </script>
 
-{#if workload}
+{#if $isOperationalAdmin}
+	<div class="capacity-banner capacity-banner--admin">
+		<div class="capacity-title">
+			<div class="capacity-title__icon capacity-title__icon--admin">
+				<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+					<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
+					<circle cx="9" cy="7" r="4" />
+					<path d="M22 21v-2a4 4 0 0 0-3-3.87" />
+					<path d="M16 3.13a4 4 0 0 1 0 7.75" />
+				</svg>
+			</div>
+			<div>
+				<span>Operational Admin Control</span>
+				<span class="block text-xs font-normal text-muted-foreground mt-0.5">
+					You can claim pending tasks directly or assign them to specific operators below.
+				</span>
+			</div>
+		</div>
+		<div class="admin-banner-actions">
+			<a href="/operators" class="admin-manage-btn">
+				<span>View Operators Workload</span>
+				<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+					<path d="M5 12h14"/><path d="m12 5 7 7-7 7"/>
+				</svg>
+			</a>
+		</div>
+	</div>
+{:else if workload}
 	<div class="capacity-banner">
 		<div class="capacity-title">
 			<div class="capacity-title__icon">
@@ -151,16 +222,36 @@
 							<StatusBadge status={item.processingStatus} />
 						</td>
 						<td class="text-right">
-							<StartProcessingButton
-								entityType={item.entityType}
-								entityId={item.entityId}
-								refNo={item.refNo}
-								detailUrl={item.detailUrl}
-								isLimitReached={checkLimit(item.entityType).isLimitReached}
-								limitText={checkLimit(item.entityType).limitText}
-								onSuccess={() => { loadWorkload(); if (onClaimSuccess) onClaimSuccess(); }}
-								onError={onClaimError}
-							/>
+							<div class="action-cell-wrap">
+								{#if $isOperationalAdmin && operators.length > 0}
+									<select
+										class="assign-select"
+										disabled={assigningKey === `${item.entityType}_${item.entityId}`}
+										onchange={(e) => {
+											handleAdminAssign(item, e.currentTarget.value);
+											e.currentTarget.value = '';
+										}}
+										aria-label="Assign to operator"
+									>
+										<option value="">Assign to...</option>
+										{#each operators as op}
+											<option value={op.userId}>
+												{op.name} ({getOperatorCurrentCount(op, item.entityType)})
+											</option>
+										{/each}
+									</select>
+								{/if}
+								<StartProcessingButton
+									entityType={item.entityType}
+									entityId={item.entityId}
+									refNo={item.refNo}
+									detailUrl={item.detailUrl}
+									isLimitReached={!$isOperationalAdmin && checkLimit(item.entityType).isLimitReached}
+									limitText={checkLimit(item.entityType).limitText}
+									onSuccess={() => { loadWorkload(); loadOperators(); if (onClaimSuccess) onClaimSuccess(); }}
+									onError={onClaimError}
+								/>
+							</div>
 						</td>
 					</tr>
 				{/each}
@@ -202,14 +293,36 @@
 				</div>
 				<p class="mobile-card__sub">{item.visaPackDetails || item.details}</p>
 				<div class="mobile-card__footer">
+					{#if $isOperationalAdmin && operators.length > 0}
+						<div class="mobile-assign-row">
+							<span class="mobile-assign-label">Assign to:</span>
+							<select
+								class="assign-select"
+								style="flex: 1; max-width: none;"
+								disabled={assigningKey === `${item.entityType}_${item.entityId}`}
+								onchange={(e) => {
+									handleAdminAssign(item, e.currentTarget.value);
+									e.currentTarget.value = '';
+								}}
+								aria-label="Assign to operator"
+							>
+								<option value="">Select Operator...</option>
+								{#each operators as op}
+									<option value={op.userId}>
+										{op.name} ({getOperatorCurrentCount(op, item.entityType)})
+									</option>
+								{/each}
+							</select>
+						</div>
+					{/if}
 					<StartProcessingButton
 						entityType={item.entityType}
 						entityId={item.entityId}
 						refNo={item.refNo}
 						detailUrl={item.detailUrl}
-						isLimitReached={checkLimit(item.entityType).isLimitReached}
+						isLimitReached={!$isOperationalAdmin && checkLimit(item.entityType).isLimitReached}
 						limitText={checkLimit(item.entityType).limitText}
-						onSuccess={() => { loadWorkload(); if (onClaimSuccess) onClaimSuccess(); }}
+						onSuccess={() => { loadWorkload(); loadOperators(); if (onClaimSuccess) onClaimSuccess(); }}
 						onError={onClaimError}
 					/>
 				</div>
@@ -340,5 +453,81 @@
 		font-size: 0.875rem;
 		color: hsl(var(--muted-foreground));
 		margin: 0;
+	}
+
+	.action-cell-wrap {
+		display: inline-flex;
+		align-items: center;
+		justify-content: flex-end;
+		gap: 0.5rem;
+	}
+
+	.assign-select {
+		padding: 0.35rem 0.65rem;
+		font-size: 0.75rem;
+		font-weight: 500;
+		border-radius: 0.5rem;
+		border: 1px solid hsl(var(--border));
+		background: hsl(var(--card));
+		color: hsl(var(--foreground));
+		outline: none;
+		cursor: pointer;
+		max-width: 170px;
+		transition: all 0.15s ease;
+	}
+
+	.assign-select:hover:not(:disabled) {
+		border-color: hsl(var(--primary));
+	}
+
+	.assign-select:disabled {
+		opacity: 0.5;
+		cursor: not-allowed;
+	}
+
+	.capacity-banner--admin {
+		border-left: 4px solid hsl(var(--primary));
+		background: hsl(var(--primary) / 0.03);
+	}
+
+	.capacity-title__icon--admin {
+		background: hsl(var(--primary) / 0.15);
+	}
+
+	.admin-banner-actions {
+		display: flex;
+		align-items: center;
+	}
+
+	.admin-manage-btn {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.375rem;
+		font-size: 0.8125rem;
+		font-weight: 600;
+		color: hsl(var(--primary));
+		background: hsl(var(--primary) / 0.1);
+		padding: 0.45rem 0.875rem;
+		border-radius: 0.5rem;
+		text-decoration: none;
+		transition: all 0.15s ease;
+	}
+
+	.admin-manage-btn:hover {
+		background: hsl(var(--primary) / 0.2);
+	}
+
+	.mobile-assign-row {
+		display: flex;
+		align-items: center;
+		gap: 0.5rem;
+		width: 100%;
+		margin-bottom: 0.5rem;
+	}
+
+	.mobile-assign-label {
+		font-size: 0.75rem;
+		color: hsl(var(--muted-foreground));
+		white-space: nowrap;
 	}
 </style>

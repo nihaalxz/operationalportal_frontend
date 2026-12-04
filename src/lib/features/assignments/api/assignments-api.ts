@@ -4,6 +4,7 @@ import type {
 	VisaApplicationSummaryResponse,
 	VfsAppointmentSummaryResponse,
 	HolidayPackageSummaryResponse,
+	OperatorWorkloadOverviewResponse,
 	PagedResponse
 } from '$lib/types/api';
 import type { PendingQueueItem, ServiceType } from '../types/assignment-types';
@@ -19,6 +20,73 @@ export async function claimOperation(
 			entityType,
 			entityId: Number(entityId),
 			entityDocumentNumber: entityDocumentNumber || null
+		})
+	});
+}
+
+export async function adminAssignOperation(
+	entityType: ServiceType | string,
+	entityId: number,
+	targetUserId: number,
+	entityDocumentNumber?: string | null,
+	remarks?: string | null
+): Promise<OperationalAssignmentResponse> {
+	return apiFetch<OperationalAssignmentResponse>('/api/assignments/admin-assign', {
+		method: 'POST',
+		body: JSON.stringify({
+			entityType,
+			entityId: Number(entityId),
+			entityDocumentNumber: entityDocumentNumber || null,
+			targetUserId: Number(targetUserId),
+			remarks: remarks || null
+		})
+	});
+}
+
+export async function fetchOperatorsOverview(): Promise<OperatorWorkloadOverviewResponse[]> {
+	try {
+		return await apiFetch<OperatorWorkloadOverviewResponse[]>('/api/assignments/operators-overview');
+	} catch {
+		return [];
+	}
+}
+
+export async function releaseAssignment(
+	assignmentId: number,
+	reason?: string
+): Promise<OperationalAssignmentResponse> {
+	return apiFetch<OperationalAssignmentResponse>(`/api/assignments/${assignmentId}/release`, {
+		method: 'POST',
+		body: JSON.stringify({ reason: reason || 'Released by admin' })
+	});
+}
+
+export async function reassignAssignment(
+	assignmentId: number,
+	targetUserId: number,
+	reason?: string
+): Promise<OperationalAssignmentResponse> {
+	return apiFetch<OperationalAssignmentResponse>(`/api/assignments/${assignmentId}/reassign`, {
+		method: 'POST',
+		body: JSON.stringify({
+			targetUserId: Number(targetUserId),
+			reason: reason || 'Reassigned by admin'
+		})
+	});
+}
+
+export async function updateOperatorWorkloadLimits(
+	userId: number | null,
+	limits: { entityType: string; maxLimit: number }[]
+): Promise<any> {
+	return apiFetch('/api/assignments/workload-limits', {
+		method: 'PUT',
+		body: JSON.stringify({
+			limits: limits.map((l) => ({
+				entityType: l.entityType,
+				maxActiveLimit: Number(l.maxLimit),
+				userId: userId ? Number(userId) : null
+			}))
 		})
 	});
 }
@@ -282,11 +350,17 @@ export interface CompletedQueueItem {
 	completedAt: string | null;
 	detailUrl: string;
 	visaDocument?: string | null;
+	assignedToUserId?: number;
+	assignedToUserName?: string;
+	completedByUserId?: number | null;
+	completedByUserName?: string | null;
 }
 
-export async function fetchCompletedApplications(currentUserId?: number): Promise<CompletedQueueItem[]> {
+export async function fetchCompletedApplications(options?: { operatorId?: number } | number): Promise<CompletedQueueItem[]> {
+	const operatorId = typeof options === 'number' ? options : options?.operatorId;
+	const url = operatorId ? `/api/assignments/completed?operatorId=${operatorId}` : '/api/assignments/completed';
 	const [assignmentsRes, visaItems, vfsItems, holidayItems] = await Promise.all([
-		apiFetch<OperationalAssignmentResponse[]>('/api/assignments/completed').catch(() => null),
+		apiFetch<OperationalAssignmentResponse[]>(url).catch(() => null),
 		fetchAllPages<VisaApplicationSummaryResponse>('/api/visas'),
 		fetchAllPages<VfsAppointmentSummaryResponse>('/api/vfs-appointments'),
 		fetchAllPages<HolidayPackageSummaryResponse>('/api/holiday-packages')
@@ -339,7 +413,11 @@ export async function fetchCompletedApplications(currentUserId?: number): Promis
 					payableAmount: visa?.payableAmount || 0,
 					completedAt: assignment.completedAt || assignment.lastModifiedAt || new Date().toISOString(),
 					detailUrl: `/visas/${assignment.entityId}`,
-					visaDocument: visa?.visaDocument
+					visaDocument: visa?.visaDocument,
+					assignedToUserId: assignment.assignedToUserId,
+					assignedToUserName: assignment.assignedToUserName,
+					completedByUserId: assignment.completedByUserId,
+					completedByUserName: assignment.completedByUserName
 				});
 			} else if (typeUpper.includes('VFS')) {
 				const vfs = vfsMap.get(assignment.entityId);
@@ -365,7 +443,11 @@ export async function fetchCompletedApplications(currentUserId?: number): Promis
 					paymentStatus: vfs?.paymentStatus || 'Paid',
 					payableAmount: vfs?.payableAmount || 0,
 					completedAt: assignment.completedAt || assignment.lastModifiedAt || new Date().toISOString(),
-					detailUrl: `/vfs/${assignment.entityId}`
+					detailUrl: `/vfs/${assignment.entityId}`,
+					assignedToUserId: assignment.assignedToUserId,
+					assignedToUserName: assignment.assignedToUserName,
+					completedByUserId: assignment.completedByUserId,
+					completedByUserName: assignment.completedByUserName
 				});
 			} else if (typeUpper.includes('HOLIDAY')) {
 				const holiday = holidayMap.get(assignment.entityId);
@@ -391,7 +473,11 @@ export async function fetchCompletedApplications(currentUserId?: number): Promis
 					paymentStatus: holiday?.paymentStatus || 'Paid',
 					payableAmount: holiday?.payableAmount || 0,
 					completedAt: assignment.completedAt || assignment.lastModifiedAt || new Date().toISOString(),
-					detailUrl: `/holidays/${assignment.entityId}`
+					detailUrl: `/holidays/${assignment.entityId}`,
+					assignedToUserId: assignment.assignedToUserId,
+					assignedToUserName: assignment.assignedToUserName,
+					completedByUserId: assignment.completedByUserId,
+					completedByUserName: assignment.completedByUserName
 				});
 			}
 		}

@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { page } from '$app/stores';
 	import * as Breadcrumb from '$lib/components/ui/breadcrumb';
+	import { isReceptionist } from '$lib/stores/auth';
 
 	const segmentLabels: Record<string, string> = {
 		dashboard: 'Dashboard',
@@ -37,7 +38,7 @@
 	<Breadcrumb.Root class="select-none">
 		<Breadcrumb.List>
 			<Breadcrumb.Item>
-				<Breadcrumb.Link href="/dashboard">Home</Breadcrumb.Link>
+				<Breadcrumb.Link href={$isReceptionist ? '/visas' : '/dashboard'}>Home</Breadcrumb.Link>
 			</Breadcrumb.Item>
 			{#each activeBreadcrumbs as bc (bc.route)}
 				<Breadcrumb.Separator />

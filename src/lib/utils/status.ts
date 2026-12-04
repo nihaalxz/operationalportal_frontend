@@ -16,12 +16,14 @@ const PROCESSING_STATUS_MAP: Record<string, StatusConfig> = {
   pending: { label: 'Pending', variant: 'warning', ariaLabel: 'Status: Pending review' },
   under_review: { label: 'Under Review', variant: 'processing', ariaLabel: 'Status: Under review' },
   processing: { label: 'Processing', variant: 'processing', ariaLabel: 'Status: Processing in progress' },
+  operator_work_complete: { label: 'Operator Work Complete', variant: 'processing', ariaLabel: 'Status: Operator Work Complete' },
   document_update_requested: { label: 'Document Update Requested', variant: 'warning', ariaLabel: 'Status: Document Update Requested' },
   documents_resubmitted: { label: 'Documents Resubmitted', variant: 'warning', ariaLabel: 'Status: Documents Resubmitted' },
   approved: { label: 'Approved', variant: 'success', ariaLabel: 'Status: Approved' },
   rejected: { label: 'Rejected', variant: 'destructive', ariaLabel: 'Status: Rejected' },
   completed: { label: 'Completed', variant: 'success', ariaLabel: 'Status: Completed' },
   cancelled: { label: 'Cancelled', variant: 'outline', ariaLabel: 'Status: Cancelled' },
+  deal_cancelled: { label: 'Deal Cancelled', variant: 'destructive', ariaLabel: 'Status: Deal Cancelled' },
   refunded: { label: 'Refunded', variant: 'outline', ariaLabel: 'Status: Refunded' }
 };
 

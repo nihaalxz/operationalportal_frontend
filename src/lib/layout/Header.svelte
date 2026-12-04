@@ -1,11 +1,12 @@
 <script lang="ts">
 	import Breadcrumbs from './Breadcrumbs.svelte';
-	import { authState, logout } from '$lib/stores/auth';
+	import { authState, isOperationalAdmin, isReceptionist, logout } from '$lib/stores/auth';
 	import { getPendingCount } from '$lib/features/assignments/stores/assignment-store.svelte';
 	import { Button } from '$lib/components/ui/button';
 	import * as DropdownMenu from '$lib/components/ui/dropdown-menu';
 	import { onMount } from 'svelte';
 	import { goto } from '$app/navigation';
+	import { cn } from '$lib/utils';
 
 	import Sun from '@lucide/svelte/icons/sun';
 	import Moon from '@lucide/svelte/icons/moon';
@@ -60,7 +61,7 @@
 >
 	<div class="flex items-center gap-4">
 		<!-- Mobile logo branding -->
-		<a href="/dashboard" class="flex items-center gap-2 lg:hidden group shrink-0">
+		<a href={$isReceptionist ? '/visas' : '/dashboard'} class="flex items-center gap-2 lg:hidden group shrink-0">
 			<div
 				class="h-8 bg-white flex items-center justify-center rounded-lg shadow-xs border border-border overflow-hidden p-0.5 px-1 shrink-0"
 			>
@@ -75,10 +76,17 @@
 					class="font-bold text-xs leading-none text-foreground group-hover:text-primary transition-colors"
 					>Texas Travels</span
 				>
-				<span
-					class="text-[9px] uppercase tracking-wider font-semibold text-primary leading-none mt-0.5"
-					>Operations</span
-				>
+				{#if $isOperationalAdmin}
+					<span
+						class="text-[9px] uppercase tracking-wider font-bold text-rose-700 dark:text-rose-400 leading-none mt-0.5"
+						>Operations Admin</span
+					>
+				{:else}
+					<span
+						class="text-[9px] uppercase tracking-wider font-semibold text-primary leading-none mt-0.5"
+						>Operations</span
+					>
+				{/if}
 			</div>
 		</a>
 
@@ -89,8 +97,16 @@
 	</div>
 
 	<div class="flex items-center gap-3 font-sans">
+		<!-- Role Pill in Desktop Header -->
+		{#if $isOperationalAdmin}
+			<span class="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-[#be123c]/10 text-[#be123c] dark:bg-rose-500/20 dark:text-rose-300 border border-[#be123c]/20">
+				<span class="h-1.5 w-1.5 rounded-full bg-[#be123c] dark:bg-rose-400 animate-pulse"></span>
+				<span>Operations Admin</span>
+			</span>
+		{/if}
+
 		<!-- Pending Applications Badge Alert -->
-		{#if pendingCount > 0}
+		{#if !$isReceptionist && pendingCount > 0}
 			<div class="relative">
 				<Button
 					variant="ghost"
@@ -136,19 +152,37 @@
 				>
 					<div class="hidden sm:flex flex-col text-right">
 						<span class="text-xs font-semibold leading-none">{$authState.user?.name ?? 'User'}</span>
-						<span class="text-[9px] text-muted-foreground mt-0.5 capitalize">
-							{($authState.user?.userType || '').replace(/_/g, ' ')}
-						</span>
+						{#if $isReceptionist}
+							<span class="text-[9px] text-muted-foreground mt-0.5 capitalize">
+								Receptionist
+							</span>
+						{:else if $isOperationalAdmin}
+							<span class="text-[9px] font-bold text-[#be123c] dark:text-rose-400 mt-0.5 uppercase tracking-wide">
+								Operations Admin
+							</span>
+						{:else}
+							<span class="text-[9px] text-muted-foreground mt-0.5 capitalize">
+								{($authState.user?.userType || '').replace(/_/g, ' ')}
+							</span>
+						{/if}
 					</div>
 					{#if $authState.user?.avatarUrl}
 						<img
 							src={$authState.user.avatarUrl}
-							class="h-8 w-8 rounded-full object-cover shrink-0 border border-primary/20"
+							class={cn(
+								"h-8 w-8 rounded-full object-cover shrink-0 border",
+								$isOperationalAdmin ? "border-rose-500/40" : "border-primary/20"
+							)}
 							alt="Profile Avatar"
 						/>
 					{:else}
 						<div
-							class="h-8 w-8 rounded-full bg-primary/20 text-primary flex items-center justify-center font-bold text-xs shrink-0 border border-primary/20"
+							class={cn(
+								"h-8 w-8 rounded-full flex items-center justify-center font-bold text-xs shrink-0 border",
+								$isOperationalAdmin
+									? "bg-[#be123c]/15 text-[#be123c] dark:bg-rose-500/20 dark:text-rose-300 border-[#be123c]/30"
+									: "bg-primary/20 text-primary border-primary/20"
+							)}
 						>
 							{userInitials()}
 						</div>
@@ -165,27 +199,29 @@
 						</p>
 					</div>
 				</DropdownMenu.Label>
-				<DropdownMenu.Separator />
-				<DropdownMenu.Item
-					onclick={() => goto('/profile')}
-					class="cursor-pointer text-xs font-medium"
-				>
-					<User class="mr-2 h-4 w-4" />
-					<span>Profile Settings</span>
-				</DropdownMenu.Item>
-				<DropdownMenu.Item
-					onclick={() => {
-						goto('/profile#reset-password');
-						setTimeout(() => {
-							const el = document.getElementById('reset-password-section');
-							if (el) el.scrollIntoView({ behavior: 'smooth' });
-						}, 100);
-					}}
-					class="cursor-pointer text-xs font-medium"
-				>
-					<Key class="mr-2 h-4 w-4" />
-					<span>Reset Password</span>
-				</DropdownMenu.Item>
+				{#if !$isReceptionist}
+					<DropdownMenu.Separator />
+					<DropdownMenu.Item
+						onclick={() => goto('/profile')}
+						class="cursor-pointer text-xs font-medium"
+					>
+						<User class="mr-2 h-4 w-4" />
+						<span>Profile Settings</span>
+					</DropdownMenu.Item>
+					<DropdownMenu.Item
+						onclick={() => {
+							goto('/profile#reset-password');
+							setTimeout(() => {
+								const el = document.getElementById('reset-password-section');
+								if (el) el.scrollIntoView({ behavior: 'smooth' });
+							}, 100);
+						}}
+						class="cursor-pointer text-xs font-medium"
+					>
+						<Key class="mr-2 h-4 w-4" />
+						<span>Reset Password</span>
+					</DropdownMenu.Item>
+				{/if}
 				<DropdownMenu.Separator />
 				<DropdownMenu.Item
 					onclick={handleLogout}

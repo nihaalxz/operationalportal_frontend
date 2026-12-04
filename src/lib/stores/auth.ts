@@ -28,6 +28,8 @@ export const authState = { subscribe: _auth.subscribe };
 export const currentUser = derived(_auth, ($a) => $a.user);
 export const isAuthenticated = derived(_auth, ($a) => $a.isAuthenticated);
 export const isInitializing = derived(_auth, ($a) => $a.isInitializing);
+export const isOperationalAdmin = derived(_auth, ($a) => $a.user?.userType?.toLowerCase() === 'admin');
+export const isReceptionist = derived(_auth, ($a) => $a.user?.userType?.toLowerCase() === 'receptionist');
 
 // ---------------------------------------------------------------------------
 // Permission helpers
@@ -35,7 +37,11 @@ export const isInitializing = derived(_auth, ($a) => $a.isInitializing);
 export function hasPermission(permission: string): boolean {
   const state = get(_auth);
   if (!state.user) return false;
-  if (state.user.userType === 'Admin') return true;
+  const role = state.user.userType?.toLowerCase();
+  if (role === 'admin') return true;
+  if (role === 'receptionist') {
+    return permission === 'visas' || permission === 'vfs' || permission === 'holidays';
+  }
   return state.user.permissions.includes(permission);
 }
 
@@ -46,6 +52,16 @@ export function hasAnyPermission(...permissions: string[]): boolean {
 export function hasRole(role: string): boolean {
   const state = get(_auth);
   return state.user?.userType === role;
+}
+
+export function getIsAdmin(): boolean {
+  const state = get(_auth);
+  return state.user?.userType?.toLowerCase() === 'admin';
+}
+
+export function getIsReceptionist(): boolean {
+  const state = get(_auth);
+  return state.user?.userType?.toLowerCase() === 'receptionist';
 }
 
 // ---------------------------------------------------------------------------

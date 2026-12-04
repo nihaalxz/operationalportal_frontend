@@ -2,9 +2,10 @@
 	import { onMount } from 'svelte';
 	import { apiFetch } from '$lib/api/api-client';
 	import { NetworkError, DownstreamUnavailableError, TimeoutError } from '$lib/api/problem-details';
-	import type { DashboardSummaryResponse } from '$lib/types/api';
-	import { hasPermission } from '$lib/stores/auth';
+	import type { DashboardSummaryResponse, OperatorWorkloadOverviewResponse } from '$lib/types/api';
+	import { hasPermission, isOperationalAdmin } from '$lib/stores/auth';
 	import { refreshPendingCount, getPendingCounts } from '$lib/features/assignments/stores/assignment-store.svelte';
+	import { fetchOperatorsOverview } from '$lib/features/assignments/api/assignments-api';
 	import { Button } from '$lib/components/ui/button';
 	import { cn } from '$lib/utils';
 
@@ -18,8 +19,10 @@
 	import Map from '@lucide/svelte/icons/map';
 	import ArrowRight from '@lucide/svelte/icons/arrow-right';
 	import ShieldCheck from '@lucide/svelte/icons/shield-check';
+	import Users from '@lucide/svelte/icons/users';
 
 	let data = $state<DashboardSummaryResponse | null>(null);
+	let teamOverview = $state<OperatorWorkloadOverviewResponse[]>([]);
 	let isLoading = $state(true);
 	let isRefreshing = $state(false);
 	let errorMessage = $state('');
@@ -35,7 +38,8 @@
 		try {
 			const [dashboardData] = await Promise.all([
 				apiFetch<DashboardSummaryResponse>('/api/dashboard/summary'),
-				refreshPendingCount().catch(() => null)
+				refreshPendingCount().catch(() => null),
+				$isOperationalAdmin ? fetchOperatorsOverview().then(res => teamOverview = res).catch(() => null) : Promise.resolve(null)
 			]);
 			data = dashboardData;
 			lastUpdated =
@@ -216,21 +220,25 @@
 
 			<!-- Active Workload -->
 			<a
-				href="/active-applications"
+				href={$isOperationalAdmin ? '/operators' : '/active-applications'}
 				class="bg-card border border-border hover:border-sky-500/50 rounded-2xl p-6 sm:p-7 shadow-xs transition-all hover:shadow-md flex flex-col justify-between group relative overflow-hidden min-h-[210px]"
 			>
 				<div class="flex items-center justify-between gap-2">
-					<span class="text-xs font-bold text-muted-foreground uppercase tracking-wider">Active Workload</span>
+					<span class="text-xs font-bold text-muted-foreground uppercase tracking-wider">
+						{$isOperationalAdmin ? 'Active In-Flight' : 'Active Workload'}
+					</span>
 					<div class="p-2.5 bg-sky-500/10 text-sky-600 dark:text-sky-400 rounded-xl group-hover:scale-105 transition-transform">
 						<Clock class="h-5 w-5" />
 					</div>
 				</div>
 				<div class="my-4">
 					<div class="text-4xl font-extrabold font-mono tracking-tight text-foreground">{heroActiveWorkload}</div>
-					<p class="text-sm text-muted-foreground mt-1.5">Applications under review</p>
+					<p class="text-sm text-muted-foreground mt-1.5">
+						{$isOperationalAdmin ? 'Total tasks in-flight company-wide' : 'Applications under review'}
+					</p>
 				</div>
 				<div class="pt-4 border-t border-border/50 flex items-center justify-between text-xs sm:text-sm font-semibold text-sky-600 dark:text-sky-400">
-					<span>My Active Tasks</span>
+					<span>{$isOperationalAdmin ? 'View Operators & Tasks' : 'My Active Tasks'}</span>
 					<ArrowRight class="h-4 w-4 group-hover:translate-x-1 transition-transform" />
 				</div>
 			</a>
@@ -248,7 +256,9 @@
 				</div>
 				<div class="my-4">
 					<div class="text-4xl font-extrabold font-mono tracking-tight text-foreground">{completedToday}</div>
-					<p class="text-sm text-muted-foreground mt-1.5">Operations finished today</p>
+					<p class="text-sm text-muted-foreground mt-1.5">
+						{$isOperationalAdmin ? 'Operations finished today (all operators)' : 'Operations finished today'}
+					</p>
 				</div>
 				<div class="pt-4 border-t border-border/50 flex items-center justify-between text-xs sm:text-sm font-semibold text-emerald-600 dark:text-emerald-400">
 					<span>View Today's Log</span>
@@ -256,6 +266,49 @@
 				</div>
 			</a>
 		</div>
+
+		{#if $isOperationalAdmin}
+			<!-- Operations Admin: Team Workload Supervisory Card -->
+			<div class="bg-card border border-border hover:border-blue-500/40 rounded-2xl p-6 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-6 transition-all">
+				<div class="space-y-1.5">
+					<div class="flex items-center gap-2">
+						<div class="p-2 bg-blue-500/10 text-blue-600 dark:text-blue-400 rounded-lg">
+							<Users class="h-5 w-5" />
+						</div>
+						<h2 class="text-base font-bold text-foreground">Operational Team Workload</h2>
+						<span class="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-blue-500/15 text-blue-700 dark:text-blue-300 border border-blue-500/20">
+							Admin Supervisory
+						</span>
+					</div>
+					<p class="text-xs sm:text-sm text-muted-foreground">
+						{teamOverview.length} operational staff members registered. Monitor active claims vs capacity, adjust limits, or route tasks.
+					</p>
+					{#if teamOverview.length > 0}
+						<div class="flex flex-wrap gap-2 pt-2">
+							{#each teamOverview as op}
+								{@const activeCount = op.visaActive + op.vfsActive + op.holidayActive}
+								<div class="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-muted/50 border border-border text-xs font-medium">
+									<span class="w-2 h-2 rounded-full {activeCount > 0 ? 'bg-emerald-500 animate-pulse' : 'bg-muted-foreground/40'}"></span>
+									<span class="font-semibold text-foreground">{op.name}:</span>
+									<span class="text-muted-foreground font-mono">{activeCount} active</span>
+									<span class="text-emerald-600 text-[11px]">({op.completedTodayCount} done today)</span>
+								</div>
+							{/each}
+						</div>
+					{/if}
+				</div>
+
+				<div class="flex items-center gap-3 shrink-0">
+					<a
+						href="/operators"
+						class="inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold bg-primary text-primary-foreground hover:bg-primary/90 transition-colors shadow-xs"
+					>
+						<span>Open Command Center</span>
+						<ArrowRight class="h-4 w-4" />
+					</a>
+				</div>
+			</div>
+		{/if}
 
 		<!-- Service Modules Section Cards -->
 		<div class="grid grid-cols-1 md:grid-cols-3 gap-6">

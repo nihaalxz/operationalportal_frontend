@@ -7,6 +7,7 @@
 	import AssignmentBadge from '$lib/features/assignments/components/AssignmentBadge.svelte';
 	import StatusBadge from '$lib/components/StatusBadge.svelte';
 	import PaginationControls from '$lib/components/PaginationControls.svelte';
+	import { isOperationalAdmin } from '$lib/stores/auth';
 	import {
 		formatAmount,
 		formatDate,
@@ -27,6 +28,7 @@
 	let customStartDate = $state('');
 	let customEndDate = $state('');
 	let selectedCountry = $state('');
+	let selectedOperator = $state('');
 	let activeService = $state<'all' | 'visa' | 'vfs' | 'holiday'>('all');
 	let currentPage = $state(1);
 	let pageSize = $state(15);
@@ -188,6 +190,17 @@
 		return Array.from(set).sort((a, b) => a.localeCompare(b));
 	});
 
+	const completedOperators = $derived.by(() => {
+		const map = new Map<string, string>();
+		for (const item of items) {
+			const opName = item.completedByUserName || item.assignedToUserName;
+			if (opName) {
+				map.set(opName, opName);
+			}
+		}
+		return Array.from(map.values()).sort((a, b) => a.localeCompare(b));
+	});
+
 	const filteredItems = $derived.by(() => {
 		let list = [...items];
 
@@ -207,6 +220,11 @@
 				const c = (item.country || item.destination || '').trim().toLowerCase();
 				return c === countryFilter;
 			});
+		}
+
+		// Filter by Operator (Admin)
+		if (selectedOperator) {
+			list = list.filter((item) => item.completedByUserName === selectedOperator || item.assignedToUserName === selectedOperator);
 		}
 
 		// Filter by Search Query (including passport no!)
@@ -411,6 +429,20 @@
 				/>
 			</div>
 
+			{#if $isOperationalAdmin && completedOperators.length > 0}
+				<select
+					class="filter-input filter-input--select"
+					bind:value={selectedOperator}
+					onchange={() => (currentPage = 1)}
+					aria-label="Filter by operator"
+				>
+					<option value="">All Operators</option>
+					{#each completedOperators as opName}
+						<option value={opName}>{opName}</option>
+					{/each}
+				</select>
+			{/if}
+
 			{#if availableCountries.length > 0}
 				<select
 					class="filter-input filter-input--select"
@@ -472,6 +504,9 @@
 						<th scope="col">Service</th>
 						<th scope="col">Ref No</th>
 						<th scope="col">Head</th>
+						{#if $isOperationalAdmin}
+							<th scope="col">Processed By</th>
+						{/if}
 						<th scope="col">Country</th>
 						<th scope="col">Passport No</th>
 						<th scope="col">Govt ID</th>
@@ -509,6 +544,18 @@
 									</div>
 								{/if}
 							</td>
+							{#if $isOperationalAdmin}
+								<td>
+									{#if item.completedByUserName || item.assignedToUserName}
+										<span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20 whitespace-nowrap">
+											<span class="h-1.5 w-1.5 rounded-full bg-emerald-500"></span>
+											{item.completedByUserName || item.assignedToUserName}
+										</span>
+									{:else}
+										<span class="text-xs text-muted-foreground italic">—</span>
+									{/if}
+								</td>
+							{/if}
 							<td class="text-foreground">{item.country || item.destination}</td>
 							<td class="font-mono text-xs">{item.passportNo || '—'}</td>
 							<td class="font-mono text-xs">
@@ -594,6 +641,12 @@
 						{/if}
 					</div>
 					<p class="mobile-card__sub">{item.details}</p>
+					{#if $isOperationalAdmin && (item.completedByUserName || item.assignedToUserName)}
+						<div class="text-[11px] text-muted-foreground flex items-center gap-1.5 pt-0.5">
+							<span>Processed by:</span>
+							<span class="font-semibold text-emerald-600 dark:text-emerald-400">{item.completedByUserName || item.assignedToUserName}</span>
+						</div>
+					{/if}
 					<div class="mobile-card__footer">
 						<span class="data-table__date">Completed: {formatDateTime(item.completedAt)}</span>
 						<span class="mobile-card__amount">{formatAmount(item.payableAmount)}</span>

@@ -5,11 +5,20 @@
 	import { NotFoundError, NetworkError, DownstreamUnavailableError, TimeoutError } from '$lib/api/problem-details';
 	import StatusBadge from '$lib/components/StatusBadge.svelte';
 	import LifecycleStepper, { type StepperStep } from '$lib/components/LifecycleStepper.svelte';
-	import type { VisaApplicationDetailResponse } from '$lib/types/api';
-	import { getFileUrl } from '$lib/utils/status';
+	import type { DealCancellationResponse, VisaApplicationDetailResponse } from '$lib/types/api';
+	import { getFileUrl, getProcessingStatus } from '$lib/utils/status';
 	import { printInvoice } from '$lib/utils/print-invoice';
 	import { formatDate, formatDateTime, formatAmount, downloadFile } from '$lib/utils';
+	import { isOperationalAdmin, isReceptionist } from '$lib/stores/auth';
 	import { ACCOUNTS_PORTAL_API_URL, SALES_PORTAL_API_URL } from '$lib/config';
+	import {
+		getEntityDealCancellation,
+		getApprovedSupplierCost
+	} from '$lib/features/deal-cancellations/api/deal-cancellations-api';
+	import { refreshPendingDealCancelCount } from '$lib/features/deal-cancellations/stores/deal-cancel-store.svelte';
+	import BookingHeaderActions from '$lib/features/deal-cancellations/components/BookingHeaderActions.svelte';
+	import DealCancelModal from '$lib/features/deal-cancellations/components/DealCancelModal.svelte';
+	import DealCancelPendingBanner from '$lib/features/deal-cancellations/components/DealCancelPendingBanner.svelte';
 
 	let data = $state<VisaApplicationDetailResponse | null>(null);
 	let isLoading = $state(true);
@@ -26,9 +35,10 @@
 	let showApproveModal = $state(false);
 	let showRejectModal = $state(false);
 	let showRequestDocModal = $state(false);
-	let showUploadDocModal = $state(false);
 	let showEditPayableModal = $state(false);
 	let showCloseModal = $state(false);
+	let showDealCancelModal = $state(false);
+	let dealCancellation = $state<DealCancellationResponse | null>(null);
 	let isClosing = $state(false);
 	let closeError = $state('');
 	let editPayableAmountVal = $state(0);
@@ -100,14 +110,9 @@
 		}
 	}
 
-	// Dedicated Add Payment Modal State
-	let showAddPaymentModal = $state(false);
-	let addPaySupplierId = $state<number | undefined>(undefined);
-	let addPayAmount = $state(0);
-	let addPayDescription = $state('');
-	let addPayTxnNo = $state('');
-	let addPayProofFile = $state<File | null>(null);
-	let addPayError = $state('');
+	// Operator Work Complete State
+	let isCompletingOperatorWork = $state(false);
+	let operatorWorkError = $state('');
 
 	// Form parameters
 	let govApplicationNo = $state('');
@@ -147,7 +152,6 @@
 	let rejectionFee = $state(0);
 	let visaPayableAmount = $state(0);
 	
-	let visaDocumentFile = $state<File | null>(null);
 	let rejectionDocumentFile = $state<File | null>(null);
 
 	let isSubmitting = $state(false);
@@ -196,6 +200,7 @@
 					if (salesDetails.isDealClosed !== undefined) (data as any).isDealClosed = salesDetails.isDealClosed;
 				}
 			} catch { }
+			dealCancellation = await getEntityDealCancellation('Visa', Number(visaId)).catch(() => null);
 		} catch (err) {
 			if (err instanceof NotFoundError) {
 				isNotFound = true;
@@ -235,27 +240,23 @@
 
 	onMount(() => {
 		load();
-		loadSuppliers();
+		if (!$isReceptionist) {
+			loadSuppliers();
+		}
 	});
-
-	// Dynamic Payments helpers
-	function addPaymentRow() {
-		govtFees = [...govtFees, { supplier_id: data?.supplierId || undefined, amount: 0, transaction_no: '', govt_fee_description: '' }];
-	}
-
-	function removePaymentRow(index: number) {
-		govtFees = govtFees.filter((_, idx) => idx !== index);
-	}
 
 	// API workflow calls
 	async function submitProcess() {
 		const targetGovRef = govApplicationNo || data?.applicants?.[0]?.govtFeeReference || data?.documentNumber || 'N/A';
 
-		for (let i = 0; i < govtFees.length; i++) {
-			if (!govtFees[i].supplier_id) {
-				actionError = `Please select a Supplier Partner for Payment Log #${i + 1}.`;
-				return;
-			}
+		const initialFee = govtFees[0];
+		if (!initialFee || !initialFee.supplier_id) {
+			actionError = 'Please select a Supplier Partner for the initial government fee payment.';
+			return;
+		}
+		if (!(Number(initialFee.amount) > 0)) {
+			actionError = 'Initial government fee amount must be greater than 0 BHD.';
+			return;
 		}
 
 		isSubmitting = true;
@@ -343,7 +344,6 @@
 		actionError = '';
 		try {
 			const formData = new FormData();
-			if (visaDocumentFile) formData.append('visa_document', visaDocumentFile);
 			if (descNote) formData.append('desc_note', descNote);
 
 			await apiFetch(`/api/visas/${visaId}/approve`, {
@@ -355,32 +355,6 @@
 			await load();
 		} catch (err: any) {
 			actionError = err.message || 'Failed to approve application.';
-		} finally {
-			isSubmitting = false;
-		}
-	}
-
-	async function submitUploadDoc() {
-		if (!visaDocumentFile) {
-			actionError = 'Please select a Visa Document file to upload.';
-			return;
-		}
-
-		isSubmitting = true;
-		actionError = '';
-		try {
-			const formData = new FormData();
-			formData.append('visa_document', visaDocumentFile);
-
-			await apiFetch(`/api/visas/${visaId}/approve`, {
-				method: 'POST',
-				body: formData
-			});
-
-			showUploadDocModal = false;
-			await load();
-		} catch (err: any) {
-			actionError = err.message || 'Failed to upload visa document.';
 		} finally {
 			isSubmitting = false;
 		}
@@ -499,24 +473,53 @@
 			(data as any).is_operation_closed === true
 		);
 	});
+	const isDealCancelPending = $derived((dealCancellation?.status || '').toLowerCase() === 'pending');
+	const hasLinkedRecipient = $derived(
+		!!data &&
+			((data.clientType || '').toLowerCase() === 'agent'
+				? !!data.agentId
+				: (data.clientType || '').toLowerCase() !== 'walkin' && !!data.headId)
+	);
 	const isStep1Done = $derived(data ? ['success', 'paid', 'verified'].includes(data.paymentStatus.toLowerCase()) : false);
-	const isDocUpdateRequested = $derived(data ? data.processingStatus.toLowerCase() === 'document_update_requested' : false);
-	const isStep2Done = $derived(data ? ['under review', 'processing', 'approved', 'rejected', 'completed', 'closed'].includes(data.processingStatus.toLowerCase()) : false);
-	const isStep2Active = $derived(data ? (!isClosed && isStep1Done && (data.processingStatus.toLowerCase() === 'pending' || data.processingStatus.toLowerCase() === 'documents_resubmitted')) : false);
-	const isStep3Done = $derived(data ? ['approved', 'rejected', 'completed', 'closed'].includes(data.processingStatus.toLowerCase()) : false);
-	const isStep3Active = $derived(data ? (!isClosed && ['under review', 'processing'].includes(data.processingStatus.toLowerCase())) : false);
-	const isStep4Done = $derived(data ? ['approved', 'rejected', 'completed', 'closed'].includes(data.processingStatus.toLowerCase()) : false);
-	const isRejected = $derived(data ? data.processingStatus.toLowerCase() === 'rejected' : false);
+	const normProcStatus = $derived(data ? data.processingStatus.trim().toLowerCase().replace(/_/g, ' ') : '');
+	const isOperatorWorkComplete = $derived(normProcStatus === 'operator work complete');
+	const hasApprovedInitialGovtFee = $derived(
+		(data?.govtFees ?? []).some(
+			(f) =>
+				(f.amount || 0) > 0 &&
+				['verified', 'paid', 'approved', 'posted', 'success'].includes((f.status || '').toLowerCase())
+		)
+	);
+	const isDocUpdateRequested = $derived(normProcStatus === 'document update requested');
+	const isStep2Done = $derived(
+		data
+			? [
+					'under review',
+					'processing',
+					'operator work complete',
+					'approved',
+					'rejected',
+					'completed',
+					'closed',
+					'deal cancelled'
+				].includes(normProcStatus)
+			: false
+	);
+	const isStep2Active = $derived(
+		data ? !isClosed && isStep1Done && (normProcStatus === 'pending' || normProcStatus === 'documents resubmitted') : false
+	);
+	const isStep3Done = $derived(
+		data
+			? ['operator work complete', 'approved', 'rejected', 'completed', 'closed', 'deal cancelled'].includes(normProcStatus)
+			: false
+	);
+	const isStep3Active = $derived(data ? !isClosed && ['under review', 'processing'].includes(normProcStatus) : false);
+	const isStep4Done = $derived(
+		data ? ['approved', 'rejected', 'completed', 'closed', 'deal cancelled'].includes(normProcStatus) : false
+	);
+	const isRejected = $derived(normProcStatus === 'rejected');
 
-	const actuallyPaidGovtFees = $derived.by(() => {
-		if (!data?.govtFees || data.govtFees.length === 0) return 0;
-		return data.govtFees
-			.filter((f) => {
-				const s = (f.status || '').toLowerCase();
-				return s === 'verified' || s === 'paid' || !!(f as any).AccountsPaymentId || !!(f as any).accounts_payment_id;
-			})
-			.reduce((sum, f) => sum + (f.amount || 0), 0);
-	});
+	const actuallyPaidGovtFees = $derived(getApprovedSupplierCost(data?.govtFees));
 
 	const calculatedBalanceAdjustment = $derived(
 		Math.max(0, (visaPayableAmount || 0) - actuallyPaidGovtFees - (rejectionFee || 0))
@@ -562,8 +565,9 @@
 		{
 			number: 4,
 			label: 'Visa Status',
-			subtitle: isStep4Done ? (isRejected ? 'Rejected' : 'Approved') : 'Awaiting',
+			subtitle: isStep4Done ? (isRejected ? 'Rejected' : 'Approved') : isOperatorWorkComplete ? 'Awaiting Receptionist' : 'Awaiting',
 			isDone: isStep4Done,
+			isActive: !isClosed && isOperatorWorkComplete,
 			isRejected: isRejected
 		}
 	]);
@@ -601,74 +605,34 @@
 				// Ignore if already claimed by user
 			}
 			govApplicationNo = data.applicants[0]?.govtFeeReference ?? '';
-			govtFees = [{
-				row_key: undefined,
-				supplier_id: data?.supplierId || undefined,
-				amount: 0,
-				transaction_no: '',
-				govt_fee_description: 'INITIAL PAYMENT'
-			}];
+			const existingInitial = data.govtFees && data.govtFees.length > 0 ? data.govtFees[0] : null;
+			govtFees = [
+				{
+					row_key: (existingInitial as any)?.rowKey ?? (existingInitial as any)?.row_key ?? undefined,
+					supplier_id: (existingInitial as any)?.supplierId ?? data?.supplierId ?? undefined,
+					amount: existingInitial?.amount ?? 0,
+					transaction_no: existingInitial?.paymentReference ?? (existingInitial as any)?.transaction_no ?? '',
+					govt_fee_description: existingInitial?.description ?? 'INITIAL PAYMENT',
+					existing_payment_proof: existingInitial?.paymentProof ?? undefined
+				}
+			];
 		}
 		showProcessModal = true;
 	}
 
-	function triggerAddPaymentModal() {
-		actionError = '';
-		addPayError = '';
-		addPaySupplierId = data?.supplierId || (suppliers[0]?.id ? suppliers[0].id : undefined);
-		addPayAmount = 0;
-		addPayDescription = (data?.govtFees && data.govtFees.length > 0) ? 'SECOND PAYMENT' : 'INITIAL PAYMENT';
-		addPayTxnNo = '';
-		addPayProofFile = null;
-		showAddPaymentModal = true;
-	}
-
-	async function submitAddPayment(e: Event) {
-		e.preventDefault();
-		if (addPayAmount <= 0) {
-			addPayError = 'Payment amount must be greater than 0 BHD.';
-			return;
-		}
-		if (!addPaySupplierId) {
-			addPayError = 'Please select a supplier partner.';
-			return;
-		}
-
-		isSubmitting = true;
-		addPayError = '';
+	async function submitOperatorWorkComplete() {
+		if (!hasApprovedInitialGovtFee || isCompletingOperatorWork) return;
+		operatorWorkError = '';
+		isCompletingOperatorWork = true;
 		try {
-			const targetGovRef = govApplicationNo || data?.applicants?.[0]?.govtFeeReference || data?.documentNumber || 'N/A';
-			const formData = new FormData();
-			formData.append('is_additive', 'true');
-			formData.append('gov_application_no', targetGovRef);
-
-			// Append ONLY the 1 new payment log!
-			const freshRowKey = 'fee_' + Date.now() + '_' + Math.random().toString(36).substring(2, 7);
-			formData.append('govt_fees[0][row_key]', freshRowKey);
-			formData.append('govt_fees[0][amount]', addPayAmount.toString());
-			formData.append('govt_fees[0][supplier_id]', addPaySupplierId.toString());
-			
-			const found = suppliers.find((s) => s.id === addPaySupplierId);
-			if (found?.name) {
-				formData.append('govt_fees[0][supplier_name]', found.name);
-			}
-			formData.append('govt_fees[0][transaction_no]', addPayTxnNo || '');
-			formData.append('govt_fees[0][govt_fee_description]', addPayDescription || 'Supplier Payment');
-			if (addPayProofFile) {
-				formData.append('govt_fees[0][payment_proof]', addPayProofFile);
-			}
-
-			await apiFetch(`/api/visas/${visaId}/process`, {
-				method: 'POST',
-				body: formData
+			await apiFetch(`/api/visas/${visaId}/operator-complete`, {
+				method: 'POST'
 			});
-
-			showAddPaymentModal = false;
 			await load();
 		} catch (err: any) {
-			addPayError = err.message || 'Failed to submit supplier payment.';
+			operatorWorkError = err.message || 'Failed to mark Operator Work Complete.';
 		} finally {
-			isSubmitting = false;
+			isCompletingOperatorWork = false;
 		}
 	}
 
@@ -757,22 +721,16 @@
 				</p>
 			</div>
 			<div class="flex flex-wrap items-center gap-2.5">
-				{#if isClosed}
-					<span class="inline-flex items-center gap-1.5 text-xs px-3.5 py-1.5 rounded-lg font-bold bg-slate-900 text-white dark:bg-slate-800 dark:text-white border border-slate-700 shadow-xs uppercase tracking-wide">
-						<svg class="w-4 h-4 text-amber-400 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5"><path stroke-linecap="round" stroke-linejoin="round" d="M16.5 10.5V6.75a4.5 4.5 0 10-9 0v3.75m-.75 11.25h10.5a2.25 2.25 0 002.25-2.25v-6.75a2.25 2.25 0 00-2.25-2.25H6.75a2.25 2.25 0 00-2.25 2.25v6.75a2.25 2.25 0 002.25 2.25z" /></svg>
-						<span>Closed &amp; Locked</span>
-					</span>
-				{:else if isStep1Done}
-					<button
-						type="button"
-						class="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-bold text-slate-900 dark:text-white bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 border border-slate-300 dark:border-slate-600 rounded-lg transition-all shadow-xs cursor-pointer"
-						onclick={() => { closeError = ''; showCloseModal = true; }}
-						title="Close this application and lock all operational workflows"
-					>
-						<svg class="w-4 h-4 text-slate-700 dark:text-slate-300 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M16.5 10.5V6.75a4.5 4.5 0 10-9 0v3.75m-.75 11.25h10.5a2.25 2.25 0 002.25-2.25v-6.75a2.25 2.25 0 00-2.25-2.25H6.75a2.25 2.25 0 00-2.25 2.25v6.75a2.25 2.25 0 002.25 2.25z" /></svg>
-						<span>Close Application</span>
-					</button>
-				{/if}
+				<BookingHeaderActions
+					{isClosed}
+					{isStep1Done}
+					isReceptionist={$isReceptionist}
+					processingStatus={data.processingStatus}
+					{hasLinkedRecipient}
+					{dealCancellation}
+					onOpenClose={() => { closeError = ''; showCloseModal = true; }}
+					onOpenDealCancel={() => (showDealCancelModal = true)}
+				/>
 				<StatusBadge status={data.processingStatus} />
 				{#if data.processingStatus?.toLowerCase() === 'approved' && !data.visaDocument}
 					<span class="inline-flex items-center gap-1 text-[11px] px-2.5 py-0.5 rounded-md font-bold bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30 uppercase tracking-wider" title="Approved without visa document attached">
@@ -816,7 +774,43 @@
 
 			<!-- WORKFLOW OPERATIONS CONTROL BANNER -->
 			<div class="bg-card border border-border rounded-xl p-5 sm:p-6 shadow-xs">
-				{#if isClosed}
+				{#if $isReceptionist}
+					{#if isOperatorWorkComplete && !isClosed && !isDealCancelPending}
+						<div class="space-y-4">
+							<div class="flex flex-wrap justify-between items-center gap-2 border-b border-border pb-3">
+								<h3 class="text-xs font-bold text-foreground uppercase tracking-wider flex items-center gap-2">
+									<span class="w-2 h-2 rounded-full bg-processing animate-pulse"></span>
+									Receptionist Visa Decision
+								</h3>
+								{#if data.applicants[0]?.govtFeeReference}
+									<span class="text-xs font-mono bg-muted border border-border px-2.5 py-1 rounded-md font-semibold text-foreground">Gov ID: {data.applicants[0].govtFeeReference}</span>
+								{/if}
+							</div>
+							<p class="text-xs text-muted-foreground leading-relaxed">
+								Operator work is complete and the initial government fee has been approved in Accounts Portal. Review the application details and either <strong>Approve Visa</strong> or <strong>Reject Visa</strong>.
+							</p>
+							<div class="flex flex-wrap items-center gap-3">
+								<button class="inline-flex items-center gap-1.5 px-4 py-2.5 text-xs font-bold text-white bg-success hover:opacity-95 rounded-lg transition-all shadow-xs cursor-pointer" onclick={() => { actionError = ''; descNote = ''; showApproveModal = true; }}>
+									<svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
+									Approve Visa
+								</button>
+								<button class="inline-flex items-center gap-1.5 px-4 py-2.5 text-xs font-bold text-white bg-destructive hover:opacity-95 rounded-lg transition-all shadow-xs cursor-pointer" onclick={() => { actionError = ''; descNote = ''; refundNote = ''; rejectionFee = 0; visaPayableAmount = data?.payableAmount ?? 0; rejectionDocumentFile = null; showRejectModal = true; }}>
+									<svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M10 14l2-2m0 0l2-2m-2 2l-2-2m2 2l2 2m7-2a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
+									Reject Visa
+								</button>
+							</div>
+						</div>
+					{:else}
+						<div class="flex flex-wrap items-center justify-between gap-3 p-4 bg-muted/40 border border-border rounded-xl">
+							<div class="flex items-center gap-2.5">
+								<span class="text-xs font-semibold text-foreground">Application Status: {getProcessingStatus(data.processingStatus).label}</span>
+							</div>
+							{#if data.applicants[0]?.govtFeeReference}
+								<span class="text-xs font-mono bg-background border border-border px-2.5 py-1 rounded-md font-semibold text-foreground">Gov ID: {data.applicants[0].govtFeeReference}</span>
+							{/if}
+						</div>
+					{/if}
+				{:else if isClosed}
 					<!-- Closed & Locked Banner -->
 					<div class="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 p-5 bg-slate-500/10 border border-slate-500/25 rounded-xl">
 						<div class="flex items-center gap-3.5">
@@ -840,6 +834,8 @@
 							</span>
 						</div>
 					</div>
+				{:else if isDealCancelPending && dealCancellation}
+					<DealCancelPendingBanner {dealCancellation} />
 				{:else if ['pending', 'documents_resubmitted'].includes(data.processingStatus.toLowerCase())}
 					<!-- Verify Documents Stage -->
 					<div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 p-4 bg-primary/5 border border-primary/15 rounded-xl">
@@ -875,7 +871,7 @@
 							Awaiting the salesman to re-upload updated documents in the Sales Portal.
 						</p>
 					</div>
-				{:else if ['under review', 'processing'].includes(data.processingStatus.toLowerCase())}
+				{:else if ['under review', 'processing'].includes(normProcStatus)}
 					<!-- Active Operations Panel -->
 					<div class="space-y-4">
 						<div class="flex justify-between items-center border-b border-border pb-3">
@@ -885,25 +881,52 @@
 							</h3>
 							<span class="text-xs font-mono bg-muted border border-border px-2.5 py-1 rounded-md font-semibold text-muted-foreground">Gov ID: {data.applicants[0]?.govtFeeReference ?? '—'}</span>
 						</div>
-						
+
+						{#if operatorWorkError}
+							<div class="p-3 text-xs rounded-lg bg-destructive/10 text-destructive border border-destructive/20 font-medium" role="alert">
+								{operatorWorkError}
+							</div>
+						{/if}
+
+						{#if !hasApprovedInitialGovtFee}
+							<div class="p-3 rounded-lg bg-amber-500/10 border border-amber-500/25 text-xs text-amber-800 dark:text-amber-300">
+								Initial government fee is awaiting approval in the Accounts Portal. Once approved there, click <strong>Operator Work Complete</strong> to hand off this application to the Receptionist.
+							</div>
+						{/if}
+
 						<div class="flex flex-wrap items-center gap-3">
-							<button class="inline-flex items-center gap-1.5 px-4 py-2.5 text-xs font-bold text-white bg-success hover:opacity-95 rounded-lg transition-all shadow-xs cursor-pointer" onclick={() => { actionError = ''; descNote = ''; visaDocumentFile = null; showApproveModal = true; }}>
+							<button
+								class="inline-flex items-center gap-1.5 px-4 py-2.5 text-xs font-bold text-white bg-primary hover:opacity-95 disabled:opacity-50 disabled:cursor-not-allowed rounded-lg transition-all shadow-xs cursor-pointer"
+								disabled={!hasApprovedInitialGovtFee || isCompletingOperatorWork}
+								onclick={submitOperatorWorkComplete}
+							>
 								<svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
-								Approve Visa
+								{isCompletingOperatorWork ? 'Completing...' : 'Operator Work Complete'}
 							</button>
-							<button class="inline-flex items-center gap-1.5 px-4 py-2.5 text-xs font-bold text-white bg-destructive hover:opacity-95 rounded-lg transition-all shadow-xs cursor-pointer" onclick={() => { actionError = ''; descNote = ''; refundNote = ''; rejectionFee = 0; visaPayableAmount = data?.payableAmount ?? 0; rejectionDocumentFile = null; showRejectModal = true; }}>
-								<svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M10 14l2-2m0 0l2-2m-2 2l-2-2m2 2l2 2m7-2a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
-								Reject Visa
-							</button>
-							<button class="inline-flex items-center gap-1.5 px-4 py-2.5 text-xs font-bold text-foreground bg-secondary hover:bg-muted border border-border rounded-lg transition-all cursor-pointer" onclick={() => { actionError = ''; triggerProcessModal(); }}>
-								<svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
-								Manage Payments
-							</button>
+							{#if !hasApprovedInitialGovtFee}
+								<button class="inline-flex items-center gap-1.5 px-4 py-2.5 text-xs font-bold text-foreground bg-secondary hover:bg-muted border border-border rounded-lg transition-all cursor-pointer" onclick={() => { actionError = ''; triggerProcessModal(); }}>
+									<svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
+									Update Initial Payment
+								</button>
+							{/if}
 							<button class="inline-flex items-center gap-1.5 px-4 py-2.5 text-xs font-bold text-foreground bg-secondary hover:bg-muted border border-border rounded-lg transition-all cursor-pointer" onclick={() => { actionError = ''; govApplicationNo = data?.applicants[0]?.govtFeeReference ?? ''; showEditRefModal = true; }}>
 								<svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" /></svg>
 								Edit Gov Ref
 							</button>
 						</div>
+					</div>
+				{:else if isOperatorWorkComplete}
+					<!-- Handed off to Receptionist -->
+					<div class="flex flex-wrap items-center justify-between gap-3 p-4 bg-primary/5 border border-primary/20 rounded-xl">
+						<div class="space-y-1">
+							<p class="text-sm font-bold text-primary">Operator Work Complete</p>
+							<p class="text-xs text-muted-foreground">
+								Initial government fee is approved and this application is awaiting a Receptionist to <strong>Approve</strong> or <strong>Reject</strong> the visa. Subsequent payments will be handled in the Accounts Portal.
+							</p>
+						</div>
+						{#if data.applicants[0]?.govtFeeReference}
+							<span class="text-xs font-mono bg-background border border-border px-2.5 py-1 rounded-md font-semibold text-foreground">Gov ID: {data.applicants[0].govtFeeReference}</span>
+						{/if}
 					</div>
 				{:else if data.processingStatus.toLowerCase() === 'approved'}
 					{#if !data.visaDocument}
@@ -915,43 +938,30 @@
 									<p class="text-sm font-bold text-amber-800 dark:text-amber-300">Visa Approved — Visa Document Pending</p>
 								</div>
 								<p class="text-xs text-muted-foreground leading-relaxed">
-									This application has been approved, but no official visa document file was uploaded. You can upload the issued copy or pay/manage government fees now.
+									This application has been approved by the Receptionist, and the issued copy has not been uploaded yet. Subsequent supplier/government payments are processed in the Accounts Portal.
 								</p>
 							</div>
 							<div class="flex flex-wrap items-center gap-2.5 shrink-0">
-								<button class="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-foreground bg-background hover:bg-muted border border-border rounded-lg transition-all cursor-pointer shrink-0 shadow-2xs" onclick={triggerProcessModal}>
-									<svg class="w-4 h-4 text-primary" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
-									<span>Pay / Manage Govt Fees</span>
-								</button>
 								<button class="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-foreground bg-background hover:bg-muted border border-border rounded-lg transition-all cursor-pointer shrink-0 shadow-2xs" onclick={() => { editPayableError = ''; editPayableAmountVal = data?.payableAmount ?? 0; showEditPayableModal = true; }}>
 									<svg class="w-4 h-4 text-primary" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" /></svg>
 									<span>Edit Payable Amount</span>
-								</button>
-								<button class="inline-flex items-center justify-center gap-1.5 px-4 py-2 text-xs font-bold text-white bg-primary hover:opacity-90 rounded-lg transition-all shadow-xs cursor-pointer shrink-0" onclick={() => { actionError = ''; visaDocumentFile = null; showUploadDocModal = true; }}>
-									<svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" /></svg>
-									<span>Upload Visa Document</span>
 								</button>
 							</div>
 						</div>
 					{:else}
 						<!-- Completed Success message -->
 						<div class="flex flex-col lg:flex-row items-start lg:items-center justify-between gap-4 p-4 bg-success/5 border border-success/15 rounded-xl">
-							<div class="flex items-center gap-3 text-success">
-								<svg class="w-5 h-5 text-success shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
-								<span class="text-xs font-semibold">Visa application has been finalized: {data.processingStatus.toUpperCase()}</span>
+							<div class="space-y-1">
+								<div class="flex items-center gap-3 text-success">
+									<svg class="w-5 h-5 text-success shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
+									<span class="text-xs font-semibold">Visa application has been finalized: {getProcessingStatus(data.processingStatus).label}</span>
+								</div>
+								<p class="text-[11px] text-muted-foreground">Subsequent government/supplier payments are handled in the Accounts Portal.</p>
 							</div>
 							<div class="flex flex-wrap items-center gap-2.5 shrink-0">
-								<button class="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-foreground bg-background hover:bg-muted border border-border rounded-lg transition-all cursor-pointer shrink-0 shadow-2xs" onclick={triggerProcessModal}>
-									<svg class="w-4 h-4 text-primary" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
-									<span>Pay / Manage Govt Fees</span>
-								</button>
 								<button class="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-foreground bg-background hover:bg-muted border border-border rounded-lg transition-all cursor-pointer shrink-0 shadow-2xs" onclick={() => { editPayableError = ''; editPayableAmountVal = data?.payableAmount ?? 0; showEditPayableModal = true; }}>
 									<svg class="w-4 h-4 text-primary" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" /></svg>
 									<span>Edit Payable Amount</span>
-								</button>
-								<button class="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-primary bg-primary/10 hover:bg-primary/20 border border-primary/20 rounded-lg transition-all cursor-pointer shrink-0" onclick={() => { actionError = ''; visaDocumentFile = null; showUploadDocModal = true; }}>
-									<svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" /></svg>
-									<span>Update / Replace Document</span>
 								</button>
 							</div>
 						</div>
@@ -959,7 +969,7 @@
 				{:else}
 					<!-- Other Finalized States (e.g. Rejected) -->
 					<div class="flex items-center gap-3 p-4 bg-muted/40 border border-border rounded-xl text-foreground" role="alert">
-						<span class="text-xs font-semibold">Application Status: {data.processingStatus.toUpperCase()}</span>
+						<span class="text-xs font-semibold">Application Status: {getProcessingStatus(data.processingStatus).label}</span>
 					</div>
 				{/if}
 			</div>
@@ -1083,11 +1093,6 @@
 												<svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
 												<span>Download</span>
 											</button>
-											{#if !isClosed}
-												<button type="button" onclick={() => { actionError = ''; visaDocumentFile = null; showUploadDocModal = true; }} class="inline-flex items-center gap-1.5 text-xs font-semibold text-foreground bg-muted hover:bg-muted/80 border border-border px-3 py-1.5 rounded-lg transition-colors cursor-pointer" title="Replace Document">
-													<span>Replace File</span>
-												</button>
-											{/if}
 										</div>
 									</div>
 								{:else if data.processingStatus.toLowerCase() === 'approved'}
@@ -1097,16 +1102,10 @@
 												<svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/></svg>
 											</div>
 											<div class="min-w-0">
-												<p class="text-xs font-bold text-amber-900 dark:text-amber-200">Visa Document Missing</p>
-												<p class="text-[10px] text-muted-foreground">Approved without attached file copy</p>
+												<p class="text-xs font-bold text-amber-900 dark:text-amber-200">Visa Document Pending</p>
+												<p class="text-[10px] text-muted-foreground">Visa document upload is managed in the Accounts Portal</p>
 											</div>
 										</div>
-										{#if !isClosed}
-											<button type="button" onclick={() => { actionError = ''; visaDocumentFile = null; showUploadDocModal = true; }} class="inline-flex items-center gap-1.5 text-xs font-bold text-white bg-primary hover:opacity-90 px-3.5 py-1.5 rounded-lg transition-colors cursor-pointer shrink-0">
-												<svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"/></svg>
-												<span>Upload Document</span>
-											</button>
-										{/if}
 									</div>
 								{/if}
 
@@ -1159,7 +1158,7 @@
 												</span>
 											</div>
 											<div class="flex items-center gap-2">
-												{#if !isClosed}
+												{#if !isClosed && !isDealCancelPending && !$isReceptionist}
 													<button
 														type="button"
 														class="inline-flex items-center gap-1.5 px-3 py-1 text-xs font-semibold text-primary bg-primary/10 hover:bg-primary/20 border border-primary/20 rounded-lg transition-colors cursor-pointer"
@@ -1308,7 +1307,7 @@
 								<dt class="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Payable Amount</dt>
 								<div class="flex items-center gap-2">
 									<dd class="text-base font-bold text-foreground font-mono">{formatAmount(netSelling)}</dd>
-									{#if !isClosed}
+									{#if !isClosed && !isDealCancelPending && !$isReceptionist}
 										<button type="button" class="px-2 py-0.5 text-[10px] font-bold text-primary bg-primary/10 hover:bg-primary/20 border border-primary/20 rounded-md transition-colors cursor-pointer flex items-center gap-1" onclick={() => { editPayableError = ''; editPayableAmountVal = data?.payableAmount ?? 0; showEditPayableModal = true; }}>
 											<svg class="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" /></svg>
 											<span>Edit</span>
@@ -1350,13 +1349,11 @@
 							</span>
 							<div class="flex items-center gap-2">
 								<span class="font-mono text-primary text-xs font-bold">{formatAmount(totalGovtFeesAmount)}</span>
-								{#if !isClosed && (data.processingStatus || '').toLowerCase() !== 'pending'}
-									<button type="button" class="px-2.5 py-1 text-[11px] font-bold text-white bg-primary hover:opacity-90 rounded-md transition-opacity cursor-pointer flex items-center gap-1" onclick={triggerAddPaymentModal}>
-										+ Add Payment
-									</button>
-								{/if}
 							</div>
 						</h3>
+						<p class="text-[11px] text-muted-foreground mb-3">
+							Only the initial government fee is submitted in Operations. Subsequent supplier/government payments are processed in the Accounts Portal.
+						</p>
 						{#if data.govtFees && data.govtFees.length > 0}
 							<div class="space-y-3 divide-y divide-border/40">
 								{#each data.govtFees as fee}
@@ -1433,15 +1430,13 @@
 				
 				<div class="border-t border-border/80 pt-4 space-y-3">
 					<div class="flex justify-between items-center">
-						<h3 class="text-xs font-bold text-foreground uppercase tracking-wider">Government Payments Logs</h3>
-						<button type="button" class="text-[10px] font-bold text-primary hover:underline" onclick={addPaymentRow}>+ Add Fee Split</button>
+						<h3 class="text-xs font-bold text-foreground uppercase tracking-wider">Initial Government Fee Payment</h3>
 					</div>
 					
 					{#each govtFees as fee, index}
 						<div class="p-4 bg-muted/30 border border-border rounded-lg space-y-3 relative">
 							<div class="flex justify-between items-center">
-								<span class="text-xs font-bold text-muted-foreground">Payment Log #{index + 1}</span>
-								<button type="button" class="text-[10px] font-bold text-destructive hover:underline cursor-pointer" onclick={() => removePaymentRow(index)}>Remove</button>
+								<span class="text-xs font-bold text-muted-foreground">Initial Payment Log</span>
 							</div>
 							
 							<div class="space-y-1">
@@ -1539,14 +1534,6 @@
 				{#if actionError}
 					<div class="p-3 text-xs rounded bg-destructive/10 text-destructive border border-destructive/20 font-medium" role="alert">{actionError}</div>
 				{/if}
-				
-				<div class="space-y-1.5">
-					<label for="visa-doc-upload" class="text-[10px] font-bold text-muted-foreground uppercase tracking-wider">Upload Visa Document (Optional)</label>
-					<input id="visa-doc-upload" type="file" onchange={(e) => {
-						const file = e.currentTarget.files?.[0];
-						if (file) visaDocumentFile = file;
-					}} class="w-full text-xs text-muted-foreground file:mr-2.5 file:py-1.5 file:px-3 file:rounded-md file:border-0 file:text-xs file:font-semibold file:bg-primary/10 file:text-primary file:cursor-pointer" />
-				</div>
 				
 				<div class="space-y-1.5">
 					<label for="approval-note-input" class="text-[10px] font-bold text-muted-foreground uppercase tracking-wider">Approval Note (Optional)</label>
@@ -1692,48 +1679,6 @@
 	</div>
 {/if}
 
-<!-- 6. Upload / Replace Visa Document Modal -->
-{#if showUploadDocModal}
-	<div class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-xs" role="dialog" aria-modal="true">
-		<div class="bg-background border border-border w-full max-w-md rounded-xl shadow-lg flex flex-col">
-			<div class="flex items-center justify-between px-5 py-4 border-b border-border">
-				<h2 class="text-base font-bold text-foreground">Upload Visa Document</h2>
-				<button class="text-muted-foreground hover:text-foreground text-lg cursor-pointer" onclick={() => (showUploadDocModal = false)} aria-label="Close modal">&times;</button>
-			</div>
-			
-			<div class="p-5 space-y-4">
-				{#if actionError}
-					<div class="p-3 text-xs rounded bg-destructive/10 text-destructive border border-destructive/20 font-medium" role="alert">{actionError}</div>
-				{/if}
-				
-				<p class="text-xs text-muted-foreground leading-relaxed">
-					Attach the official issued visa copy (PDF or Image) for application <strong class="text-foreground">{data?.documentNumber}</strong>.
-				</p>
-
-				<div class="space-y-1.5">
-					<label for="upload-doc-input" class="text-[10px] font-bold text-muted-foreground uppercase tracking-wider">Select Visa Document * (PDF/Image)</label>
-					<input id="upload-doc-input" type="file" onchange={(e) => {
-						const file = e.currentTarget.files?.[0];
-						if (file) visaDocumentFile = file;
-					}} class="w-full text-xs text-muted-foreground file:mr-2.5 file:py-1.5 file:px-3 file:rounded-md file:border-0 file:text-xs file:font-semibold file:bg-primary/10 file:text-primary file:cursor-pointer" />
-				</div>
-			</div>
-			
-			<div class="flex justify-end gap-2 px-5 py-3 border-t border-border bg-muted/15 rounded-b-xl">
-				<button class="px-4 py-2 text-xs font-semibold border border-border bg-background hover:bg-muted text-foreground rounded-lg transition-colors" onclick={() => (showUploadDocModal = false)} disabled={isSubmitting}>Cancel</button>
-				<button class="px-4 py-2 text-xs font-bold text-white bg-primary hover:opacity-90 rounded-lg transition-opacity flex items-center gap-1.5" onclick={submitUploadDoc} disabled={isSubmitting}>
-					{#if isSubmitting}
-						<svg class="animate-spin h-3 w-3 text-white" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"/><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"/></svg>
-						Uploading...
-					{:else}
-						Save Document
-					{/if}
-				</button>
-			</div>
-		</div>
-	</div>
-{/if}
-
 <!-- 7. Edit Payable Amount Modal -->
 {#if showEditPayableModal}
 	<div class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-xs" role="dialog" aria-modal="true">
@@ -1826,121 +1771,6 @@
 	</div>
 {/if}
 
-<!-- 8. Dedicated Add Supplier Payment Modal -->
-{#if showAddPaymentModal}
-	<div class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-xs" role="dialog" aria-modal="true">
-		<div class="bg-background border border-border w-full max-w-md rounded-xl shadow-lg flex flex-col overflow-hidden">
-			<div class="flex items-center justify-between px-5 py-4 border-b border-border">
-				<h2 class="text-base font-bold text-foreground">Add Supplier Payment</h2>
-				<button class="text-muted-foreground hover:text-foreground text-lg cursor-pointer" onclick={() => (showAddPaymentModal = false)} aria-label="Close modal">&times;</button>
-			</div>
-
-			<form onsubmit={submitAddPayment} class="p-5 space-y-4 text-xs">
-				{#if addPayError}
-					<div class="p-3 rounded-lg bg-destructive/10 text-destructive text-xs font-medium border border-destructive/20">
-						{addPayError}
-					</div>
-				{/if}
-
-				<div class="space-y-1.5">
-					<label for="addPaySupplier" class="block font-bold text-muted-foreground uppercase tracking-wider text-[10px]">
-						Supplier Partner <span class="text-destructive">*</span>
-					</label>
-					<select
-						id="addPaySupplier"
-						bind:value={addPaySupplierId}
-						class="w-full h-9 bg-background border border-border rounded-lg px-3 text-xs focus:outline-none focus:ring-2 focus:ring-primary/20 text-foreground font-semibold"
-						required
-					>
-						{#each filteredSuppliers as sup}
-							<option value={sup.id}>{sup.name} {sup.code ? `(${sup.code})` : ''}</option>
-						{/each}
-					</select>
-				</div>
-
-				<div class="space-y-1.5">
-					<label for="addPayAmount" class="block font-bold text-muted-foreground uppercase tracking-wider text-[10px]">
-						Amount (BHD) <span class="text-destructive">*</span>
-					</label>
-					<input
-						type="number"
-						id="addPayAmount"
-						step="0.001"
-						min="0.001"
-						bind:value={addPayAmount}
-						placeholder="0.000"
-						class="w-full h-9 bg-background border border-border rounded-lg px-3 text-xs font-mono font-bold focus:outline-none focus:ring-2 focus:ring-primary/20 text-foreground"
-						required
-					/>
-				</div>
-
-				<div class="space-y-1.5">
-					<label for="addPayDesc" class="block font-bold text-muted-foreground uppercase tracking-wider text-[10px]">
-						Description / Note
-					</label>
-					<input
-						type="text"
-						id="addPayDesc"
-						bind:value={addPayDescription}
-						placeholder="e.g. SECOND PAYMENT, Final Fee..."
-						class="w-full h-9 bg-background border border-border rounded-lg px-3 text-xs focus:outline-none focus:ring-2 focus:ring-primary/20 text-foreground"
-					/>
-				</div>
-
-				<div class="space-y-1.5">
-					<label for="addPayTxn" class="block font-bold text-muted-foreground uppercase tracking-wider text-[10px]">
-						Transaction / Reference No
-					</label>
-					<input
-						type="text"
-						id="addPayTxn"
-						bind:value={addPayTxnNo}
-						placeholder="Payment reference (optional)"
-						class="w-full h-9 bg-background border border-border rounded-lg px-3 text-xs font-mono focus:outline-none focus:ring-2 focus:ring-primary/20 text-foreground"
-					/>
-				</div>
-
-				<div class="space-y-1.5">
-					<label for="addPayProof" class="block font-bold text-muted-foreground uppercase tracking-wider text-[10px]">
-						Payment Proof Slip
-					</label>
-					<input
-						type="file"
-						id="addPayProof"
-						accept="image/*,.pdf"
-						onchange={(e) => {
-							const files = (e.target as HTMLInputElement).files;
-							addPayProofFile = files && files.length > 0 ? files[0] : null;
-						}}
-						class="w-full text-xs text-muted-foreground file:mr-3 file:py-1.5 file:px-3 file:rounded-md file:border-0 file:text-xs file:font-semibold file:bg-primary/10 file:text-primary hover:file:bg-primary/20 cursor-pointer"
-					/>
-				</div>
-
-				<div class="flex items-center justify-end gap-3 pt-3 border-t border-border">
-					<button
-						type="button"
-						class="px-4 py-2 text-xs font-bold text-muted-foreground hover:text-foreground bg-muted hover:bg-muted/80 rounded-lg transition-colors cursor-pointer"
-						onclick={() => (showAddPaymentModal = false)}
-						disabled={isSubmitting}
-					>
-						Cancel
-					</button>
-					<button
-						type="submit"
-						class="px-5 py-2 text-xs font-bold text-white bg-primary hover:opacity-90 rounded-lg transition-opacity cursor-pointer flex items-center gap-1.5"
-						disabled={isSubmitting}
-					>
-						{#if isSubmitting}
-							<svg class="w-3.5 h-3.5 animate-spin" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4" class="opacity-25"/><path fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" class="opacity-75"/></svg>
-						{/if}
-						Submit Payment Request
-					</button>
-				</div>
-			</form>
-		</div>
-	</div>
-{/if}
-
 <!-- 5. Close Application Confirmation Modal -->
 {#if showCloseModal}
 	<div class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-xs" role="dialog" aria-modal="true">
@@ -1996,6 +1826,22 @@
 		</div>
 	</div>
 {/if}
+
+<DealCancelModal
+	bind:open={showDealCancelModal}
+	serviceType="Visa"
+	entityId={Number(visaId)}
+	documentNumber={data?.documentNumber}
+	clientType={data?.clientType}
+	recipientName={data?.headName || data?.agent || 'Unknown Client'}
+	payableAmount={data?.payableAmount ?? 0}
+	approvedSupplierCost={getApprovedSupplierCost(data?.govtFees)}
+	onClose={() => (showDealCancelModal = false)}
+	onSubmitted={async () => {
+		await load();
+		if ($isOperationalAdmin) await refreshPendingDealCancelCount();
+	}}
+/>
 
 <!-- 9. Edit Applicant Details Modal -->
 {#if showEditApplicantModal}

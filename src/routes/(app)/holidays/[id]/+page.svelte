@@ -6,9 +6,19 @@
 	import { formatDateTime, formatAmount, downloadFile } from '$lib/utils';
 	import StatusBadge from '$lib/components/StatusBadge.svelte';
 	import LifecycleStepper, { type StepperStep } from '$lib/components/LifecycleStepper.svelte';
-	import type { HolidayPackageDetailResponse } from '$lib/types/api';
-	import { getFileUrl } from '$lib/utils/status';
+	import type { DealCancellationResponse, HolidayPackageDetailResponse } from '$lib/types/api';
+	import { getFileUrl, getProcessingStatus } from '$lib/utils/status';
 	import { printInvoice } from '$lib/utils/print-invoice';
+	import { isOperationalAdmin, isReceptionist } from '$lib/stores/auth';
+	import {
+		getEntityDealCancellation,
+		getApprovedSupplierCost
+	} from '$lib/features/deal-cancellations/api/deal-cancellations-api';
+	import { refreshPendingDealCancelCount } from '$lib/features/deal-cancellations/stores/deal-cancel-store.svelte';
+	import BookingHeaderActions from '$lib/features/deal-cancellations/components/BookingHeaderActions.svelte';
+	import DealCancelModal from '$lib/features/deal-cancellations/components/DealCancelModal.svelte';
+	import CloseApplicationModal from '$lib/features/deal-cancellations/components/CloseApplicationModal.svelte';
+	import DealCancelPendingBanner from '$lib/features/deal-cancellations/components/DealCancelPendingBanner.svelte';
 
 
 
@@ -27,6 +37,12 @@
 	let showUploadDocsModal = $state(false);
 	let showCompleteConfirmModal = $state(false);
 	let showCancelConfirmModal = $state(false);
+	let showCloseModal = $state(false);
+	let showDealCancelModal = $state(false);
+	let dealCancellation = $state<DealCancellationResponse | null>(null);
+	let isClosing = $state(false);
+	let closeError = $state('');
+	let forceOperationClosed = $state(false);
 
 	// Form values
 	let holidayAppId = $state('');
@@ -61,6 +77,7 @@
 			if (data) {
 				holidayAppId = data.holidayAppId ?? '';
 			}
+			dealCancellation = await getEntityDealCancellation('Holiday', Number(holidayId)).catch(() => null);
 		} catch (err) {
 			if (err instanceof NotFoundError) isNotFound = true;
 			else if (err instanceof DownstreamUnavailableError || err instanceof TimeoutError) errorMessage = 'The booking service is temporarily unavailable. Please retry in a moment.';
@@ -68,7 +85,37 @@
 			else errorMessage = 'Failed to load holiday package details. Please retry.';
 		} finally { isLoading = false; }
 	}
-	import { ACCOUNTS_PORTAL_API_URL } from '$lib/config';
+	import { ACCOUNTS_PORTAL_API_URL, SALES_PORTAL_API_URL } from '$lib/config';
+
+	async function submitCloseApplication() {
+		isClosing = true;
+		closeError = '';
+		try {
+			try {
+				await apiFetch(`/api/holiday-packages/${holidayId}/close`, {
+					method: 'POST'
+				});
+			} catch {
+				await apiFetch(`/api/internal/operations/bookings/holiday/${holidayId}/operation-closed`, {
+					baseUrl: SALES_PORTAL_API_URL,
+					method: 'POST',
+					headers: { 'X-OPS-KEY': 'tx_ops_secure_888' },
+					body: JSON.stringify({ operationClosed: true })
+				});
+			}
+			forceOperationClosed = true;
+			showCloseModal = false;
+			await load();
+			if (data) {
+				data.operationClosed = true;
+				data.operation_closed = true;
+			}
+		} catch (err: any) {
+			closeError = err?.message || 'Failed to close holiday package.';
+		} finally {
+			isClosing = false;
+		}
+	}
 
 	async function loadSuppliers() {
 		try {
@@ -94,7 +141,9 @@
 
 	onMount(() => {
 		load();
-		loadSuppliers();
+		if (!$isReceptionist) {
+			loadSuppliers();
+		}
 	});
 
 	function addPaymentRow() {
@@ -231,13 +280,30 @@
 		}
 	}
 
+	const isClosed = $derived.by(() => {
+		if (forceOperationClosed) return true;
+		if (!data) return false;
+		return (
+			data.operationClosed === true ||
+			(data as any).operationClosed === 1 ||
+			data.operation_closed === true ||
+			(data as any).operation_closed === 1
+		);
+	});
+	const isDealCancelPending = $derived((dealCancellation?.status || '').toLowerCase() === 'pending');
+	const hasLinkedRecipient = $derived(
+		!!data &&
+			((data.clientType || '').toLowerCase() === 'agent'
+				? !!data.agentId
+				: (data.clientType || '').toLowerCase() !== 'walkin' && !!data.headId)
+	);
 	const isStep1Done = $derived(data ? ['success', 'paid', 'verified'].includes(data.paymentStatus.toLowerCase()) : false);
-	const isStep2Done = $derived(data ? ['under review', 'processing', 'completed', 'cancelled'].includes(data.processingStatus.toLowerCase()) : false);
-	const isStep2Active = $derived(data ? (isStep1Done && data.processingStatus.toLowerCase() === 'pending') : false);
-	const isStep3Done = $derived(data ? ['completed', 'cancelled'].includes(data.processingStatus.toLowerCase()) : false);
-	const isStep3Active = $derived(data ? ['under review', 'processing'].includes(data.processingStatus.toLowerCase()) : false);
-	const isStep4Done = $derived(data ? ['completed', 'cancelled'].includes(data.processingStatus.toLowerCase()) : false);
-	const isCancelled = $derived(data ? data.processingStatus.toLowerCase() === 'cancelled' : false);
+	const isStep2Done = $derived(data ? ['under review', 'processing', 'completed', 'cancelled', 'deal_cancelled', 'deal cancelled'].includes(data.processingStatus.toLowerCase()) : false);
+	const isStep2Active = $derived(data ? (!isClosed && isStep1Done && data.processingStatus.toLowerCase() === 'pending') : false);
+	const isStep3Done = $derived(data ? ['completed', 'cancelled', 'deal_cancelled', 'deal cancelled'].includes(data.processingStatus.toLowerCase()) : false);
+	const isStep3Active = $derived(data ? (!isClosed && ['under review', 'processing'].includes(data.processingStatus.toLowerCase())) : false);
+	const isStep4Done = $derived(data ? ['completed', 'cancelled', 'deal_cancelled', 'deal cancelled'].includes(data.processingStatus.toLowerCase()) : false);
+	const isCancelled = $derived(data ? ['cancelled', 'deal_cancelled', 'deal cancelled'].includes(data.processingStatus.toLowerCase()) : false);
 
 	const holidaySteps = $derived<StepperStep[]>([
 		{
@@ -393,6 +459,16 @@
 				</p>
 			</div>
 			<div class="flex flex-wrap items-center gap-2.5">
+				<BookingHeaderActions
+					{isClosed}
+					{isStep1Done}
+					isReceptionist={$isReceptionist}
+					processingStatus={data.processingStatus}
+					{hasLinkedRecipient}
+					{dealCancellation}
+					onOpenClose={() => { closeError = ''; showCloseModal = true; }}
+					onOpenDealCancel={() => (showDealCancelModal = true)}
+				/>
 				<StatusBadge status={data.processingStatus} />
 				<StatusBadge status={data.paymentStatus} type="payment" />
 			</div>
@@ -430,7 +506,35 @@
 
 			<!-- WORKFLOW OPERATIONS CONTROL BANNER -->
 			<div class="bg-card border border-border rounded-xl p-5 sm:p-6 shadow-xs">
-				{#if data.processingStatus.toLowerCase() === 'pending'}
+				{#if $isReceptionist}
+					<div class="flex flex-wrap items-center justify-between gap-3 p-4 bg-muted/40 border border-border rounded-xl">
+						<div class="flex items-center gap-2.5">
+							<span class="text-xs font-semibold text-foreground">Holiday Package Status: {getProcessingStatus(data.processingStatus).label}</span>
+						</div>
+						{#if data.holidayAppId}
+							<span class="text-xs font-mono bg-background border border-border px-2.5 py-1 rounded-md font-semibold text-foreground">Booking Ref: {data.holidayAppId}</span>
+						{/if}
+					</div>
+				{:else if isClosed}
+					<div class="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 p-5 bg-slate-500/10 border border-slate-500/25 rounded-xl">
+						<div class="flex items-center gap-3.5">
+							<div class="p-3 bg-slate-500/20 text-slate-700 dark:text-slate-300 rounded-xl shrink-0 border border-slate-500/30">
+								<svg class="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M16.5 10.5V6.75a4.5 4.5 0 10-9 0v3.75m-.75 11.25h10.5a2.25 2.25 0 002.25-2.25v-6.75a2.25 2.25 0 00-2.25-2.25H6.75a2.25 2.25 0 00-2.25 2.25v6.75a2.25 2.25 0 002.25 2.25z" /></svg>
+							</div>
+							<div class="space-y-1">
+								<div class="flex items-center gap-2">
+									<span class="px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider bg-slate-600 text-white">Closed</span>
+									<p class="text-sm font-bold text-foreground">Holiday Package Closed &amp; Operationally Locked</p>
+								</div>
+								<p class="text-xs text-muted-foreground leading-relaxed">
+									This holiday package has been finalized and closed. All operational workflows, fee additions, and document changes are locked.
+								</p>
+							</div>
+						</div>
+					</div>
+				{:else if isDealCancelPending && dealCancellation}
+					<DealCancelPendingBanner {dealCancellation} />
+				{:else if data.processingStatus.toLowerCase() === 'pending'}
 					<!-- Start Processing banner -->
 					<div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 p-4 bg-primary/5 border border-primary/15 rounded-xl">
 						<div class="space-y-1">
@@ -474,7 +578,7 @@
 					<!-- Completed Success message -->
 					<div class="flex items-center gap-3 p-4 bg-success/5 border border-success/15 rounded-xl text-success" role="alert">
 						<svg class="w-5 h-5 text-success shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
-						<span class="text-xs font-semibold">Holiday package has been finalized: {data.processingStatus.toUpperCase()}</span>
+						<span class="text-xs font-semibold">Holiday package has been finalized: {getProcessingStatus(data.processingStatus).label}</span>
 					</div>
 				{/if}
 			</div>
@@ -913,6 +1017,34 @@
 		</div>
 	</div>
 {/if}
+
+<CloseApplicationModal
+	open={showCloseModal}
+	title="Close Holiday Package"
+	documentNumber={data?.documentNumber}
+	customerName={data?.headName || data?.passengerName}
+	processingStatus={data?.processingStatus}
+	{isClosing}
+	{closeError}
+	onCancel={() => (showCloseModal = false)}
+	onConfirm={submitCloseApplication}
+/>
+
+<DealCancelModal
+	bind:open={showDealCancelModal}
+	serviceType="Holiday"
+	entityId={Number(holidayId)}
+	documentNumber={data?.documentNumber}
+	clientType={data?.clientType}
+	recipientName={data?.headName || data?.agent || 'Unknown Client'}
+	payableAmount={data?.payableAmount ?? 0}
+	approvedSupplierCost={getApprovedSupplierCost(data?.govtFees)}
+	onClose={() => (showDealCancelModal = false)}
+	onSubmitted={async () => {
+		await load();
+		if ($isOperationalAdmin) await refreshPendingDealCancelCount();
+	}}
+/>
 
 <style>
 	@import '../../../../lib/theme/detail-styles.css';

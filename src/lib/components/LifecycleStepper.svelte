@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { getProcessingStatus } from '$lib/utils/status';
+
 	export interface StepperStep {
 		number: number;
 		label: string;
@@ -31,7 +33,7 @@
 			</h3>
 			{#if status}
 				<span class="text-xs font-semibold text-primary bg-primary/10 px-2.5 py-1 rounded-md border border-primary/20">
-					Status: {status.toUpperCase()}
+					Status: {getProcessingStatus(status).label}
 				</span>
 			{/if}
 		</div>

@@ -1,15 +1,34 @@
 <script lang="ts">
 	import { goto, afterNavigate } from '$app/navigation';
-	import { authState } from '$lib/stores/auth';
+	import { page } from '$app/stores';
+	import { authState, isReceptionist } from '$lib/stores/auth';
 	import { onMount } from 'svelte';
 	import Sidebar from '$lib/layout/Sidebar.svelte';
 	import Header from '$lib/layout/Header.svelte';
 	import MobileBottomNav from '$lib/layout/MobileBottomNav.svelte';
 	import { refreshPendingCount } from '$lib/features/assignments/stores/assignment-store.svelte';
+	import { refreshPendingDealCancelCount } from '$lib/features/deal-cancellations/stores/deal-cancel-store.svelte';
 
 	let { children } = $props();
 
 	let sidebarCollapsed = $state(false);
+
+	function isAllowedReceptionistPath(pathname: string): boolean {
+		return (
+			pathname === '/visas' ||
+			pathname.startsWith('/visas/') ||
+			pathname === '/vfs' ||
+			pathname.startsWith('/vfs/') ||
+			pathname === '/holidays' ||
+			pathname.startsWith('/holidays/')
+		);
+	}
+
+	$effect(() => {
+		if ($authState.isAuthenticated && $isReceptionist && !isAllowedReceptionistPath($page.url.pathname)) {
+			goto('/visas', { replaceState: true });
+		}
+	});
 
 	afterNavigate(() => {
 		const mainEl = document.getElementById('main-content');
@@ -29,9 +48,12 @@
 	});
 
 	async function loadPendingBadge() {
-		if (!$authState.isAuthenticated) return;
+		if (!$authState.isAuthenticated || $isReceptionist) return;
 		try {
 			await refreshPendingCount();
+			if ($authState.user?.userType?.toLowerCase() === 'admin') {
+				await refreshPendingDealCancelCount();
+			}
 		} catch {
 			// ignore initial error
 		}

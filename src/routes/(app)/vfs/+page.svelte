@@ -5,10 +5,10 @@
 	import { apiFetch } from '$lib/api/api-client';
 	import { NetworkError, DownstreamUnavailableError, TimeoutError } from '$lib/api/problem-details';
 	import { parseQueueParams, updateQueueParams } from '$lib/utils/query-state';
-	import { formatDate, formatAmount, matchesSearch } from '$lib/utils';
+	import { formatDate, formatAmount, matchesSearch, cn } from '$lib/utils';
 	import StatusBadge from '$lib/components/StatusBadge.svelte';
 	import PaginationControls from '$lib/components/PaginationControls.svelte';
-	import { authState } from '$lib/stores/auth';
+	import { authState, isOperationalAdmin, isReceptionist } from '$lib/stores/auth';
 	import ContinueProcessingButton from '$lib/features/assignments/components/ContinueProcessingButton.svelte';
 	import { fetchAllPages } from '$lib/features/assignments/api/assignments-api';
 	import type { VfsAppointmentSummaryResponse, OperationalAssignmentResponse } from '$lib/types/api';
@@ -19,6 +19,8 @@
 	let searchDraft = $state('');
 	let currentPage = $state(1);
 	let pageSize = $state(15);
+	let viewScope = $state<'all' | 'my'>('all');
+	let selectedOperatorId = $state<string>('');
 
 	let assignmentsMap = $state<Record<number, OperationalAssignmentResponse>>({});
 
@@ -77,11 +79,33 @@
 		{ value: 'cancelled', label: 'Cancelled' }
 	];
 
-	// Filter strictly to MY claimed VFS appointments with instant search
+	const assignedOperators = $derived.by(() => {
+		const map = new Map<number, string>();
+		for (const a of Object.values(assignmentsMap)) {
+			if (a.assignedToUserId && a.assignedToUserName) {
+				map.set(a.assignedToUserId, a.assignedToUserName);
+			}
+		}
+		return Array.from(map.entries()).map(([id, name]) => ({ id, name }));
+	});
+
 	let rawDisplayItems = $derived(allVfs);
 	let displayItems = $derived.by(() => {
 		const currentUserId = $authState.user?.id;
-		let list = rawDisplayItems.filter((appt) => assignmentsMap[appt.id]?.assignedToUserId === currentUserId);
+		const isAdmin = $isOperationalAdmin;
+		const isRec = $isReceptionist;
+		let list = rawDisplayItems;
+
+		if ((!isAdmin && !isRec) || (isAdmin && viewScope === 'my')) {
+			list = list.filter((appt) => assignmentsMap[appt.id]?.assignedToUserId === currentUserId);
+		} else if (selectedOperatorId) {
+			if (selectedOperatorId === 'unassigned') {
+				list = list.filter((appt) => !assignmentsMap[appt.id] || assignmentsMap[appt.id].status !== 'Assigned');
+			} else {
+				const opId = Number(selectedOperatorId);
+				list = list.filter((appt) => assignmentsMap[appt.id]?.assignedToUserId === opId);
+			}
+		}
 
 		if (searchDraft.trim()) {
 			list = list.filter((appt) =>
@@ -103,13 +127,41 @@
 	});
 </script>
 
-<svelte:head><title>My VFS Appointments — Texas Operational Portal</title></svelte:head>
+<svelte:head><title>{$isOperationalAdmin || $isReceptionist ? 'VFS Appointments' : 'My VFS Appointments'} — Texas Operational Portal</title></svelte:head>
 
 <div class="page">
 	<div class="page-header">
 		<div>
-			<h1 class="page-title">My VFS Appointments</h1>
-			<p class="page-desc">Active VFS appointments currently assigned to you for processing</p>
+			<div class="flex items-center gap-3 flex-wrap">
+				<h1 class="page-title">{$isOperationalAdmin || $isReceptionist ? 'VFS Appointments' : 'My VFS Appointments'}</h1>
+				{#if $isOperationalAdmin}
+					<div class="inline-flex items-center p-1 bg-muted/60 rounded-xl border border-border text-xs">
+						<button
+							type="button"
+							class={cn('px-3 py-1 rounded-lg font-semibold transition-colors cursor-pointer text-xs', viewScope === 'all' ? 'bg-background text-foreground shadow-xs' : 'text-muted-foreground hover:text-foreground')}
+							onclick={() => { viewScope = 'all'; currentPage = 1; }}
+						>
+							All Operations
+						</button>
+						<button
+							type="button"
+							class={cn('px-3 py-1 rounded-lg font-semibold transition-colors cursor-pointer text-xs', viewScope === 'my' ? 'bg-background text-foreground shadow-xs' : 'text-muted-foreground hover:text-foreground')}
+							onclick={() => { viewScope = 'my'; currentPage = 1; }}
+						>
+							My Claims
+						</button>
+					</div>
+				{/if}
+			</div>
+			<p class="page-desc">
+				{#if $isReceptionist}
+					Status overview of all VFS appointments across all operators
+				{:else if $isOperationalAdmin && viewScope === 'all'}
+					Supervisory overview of all active and in-progress VFS appointments across all operators
+				{:else}
+					Active VFS appointments currently assigned to you for processing
+				{/if}
+			</p>
 		</div>
 		<button class="btn btn--outline btn--sm" onclick={load} disabled={isLoading}>
 			<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="mr-1">
@@ -124,6 +176,21 @@
 			<svg class="filter-bar__search-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg>
 			<input id="vfs-search" type="search" class="filter-input filter-input--search" placeholder="Search by ref no, applicant, country…" value={searchDraft} oninput={onSearchInput} aria-label="Search VFS appointments" />
 		</div>
+		{#if ($isOperationalAdmin && viewScope === 'all') || $isReceptionist}
+			<select
+				id="vfs-operator-filter"
+				class="filter-input filter-input--select"
+				value={selectedOperatorId}
+				onchange={(e) => { selectedOperatorId = (e.target as HTMLSelectElement).value; currentPage = 1; }}
+				aria-label="Filter by operator"
+			>
+				<option value="">All Operators</option>
+				<option value="unassigned">Unassigned Only</option>
+				{#each assignedOperators as op}
+					<option value={String(op.id)}>{op.name}</option>
+				{/each}
+			</select>
+		{/if}
 		<select id="vfs-status-filter" class="filter-input filter-input--select" value={params.status} onchange={onStatusChange} aria-label="Filter by status">
 			{#each statusOptions as opt}<option value={opt.value}>{opt.label}</option>{/each}
 		</select>
@@ -151,6 +218,8 @@
 				<p class="empty-state__hint">
 					{#if searchDraft.trim() || params.status}
 						No active VFS appointments match your search criteria. Try clearing search filters.
+					{:else if $isReceptionist || $isOperationalAdmin}
+						No VFS appointments are currently available to display.
 					{:else}
 						You currently have no claimed VFS appointments. Visit the <a href="/pending-applications" class="font-semibold text-primary underline">Pending Applications</a> queue and click <strong>"Start Processing"</strong> to begin working.
 					{/if}
@@ -165,11 +234,16 @@
 							<th scope="col">Ref No</th>
 							<th scope="col">Applicant</th>
 							<th scope="col">Customer</th>
+							{#if ($isOperationalAdmin && viewScope === 'all') || $isReceptionist}
+								<th scope="col">Operator</th>
+							{/if}
 							<th scope="col">Country</th>
 							<th scope="col">Visa Type</th>
 							<th scope="col">Status</th>
 							<th scope="col">Amount</th>
-							<th scope="col" class="text-right">Action</th>
+							{#if !$isReceptionist}
+								<th scope="col" class="text-right">Action</th>
+							{/if}
 						</tr>
 					</thead>
 					<tbody>
@@ -178,13 +252,27 @@
 								<td class="data-table__id">{appt.documentNumber}</td>
 								<td class="data-table__primary">{appt.headName ?? '—'}</td>
 								<td>{appt.name}</td>
+								{#if ($isOperationalAdmin && viewScope === 'all') || $isReceptionist}
+									<td>
+										{#if assignmentsMap[appt.id]?.assignedToUserName}
+											<span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-sky-500/10 text-sky-400 border border-sky-500/20 whitespace-nowrap">
+												<span class="h-1.5 w-1.5 rounded-full bg-sky-400"></span>
+												{assignmentsMap[appt.id].assignedToUserName}
+											</span>
+										{:else}
+											<span class="text-xs text-muted-foreground italic">Unassigned</span>
+										{/if}
+									</td>
+								{/if}
 								<td>{appt.country}</td>
 								<td>{appt.visaType}</td>
 								<td class="data-table__center"><StatusBadge status={appt.processingStatus} /></td>
 								<td class="data-table__right font-mono">{formatAmount(appt.payableAmount)}</td>
-								<td class="text-right">
-									<ContinueProcessingButton detailUrl="/vfs/{appt.id}" />
-								</td>
+								{#if !$isReceptionist}
+									<td class="text-right">
+										<ContinueProcessingButton detailUrl="/vfs/{appt.id}" />
+									</td>
+								{/if}
 							</tr>
 						{/each}
 					</tbody>
@@ -199,6 +287,16 @@
 						</div>
 						<p class="mobile-card__title">{appt.name}</p>
 						<p class="mobile-card__sub">{appt.country} · {appt.visaType} · {formatDate(appt.appointmentDate)}</p>
+						{#if ($isOperationalAdmin && viewScope === 'all') || $isReceptionist}
+							<div class="text-[11px] text-muted-foreground flex items-center gap-1.5 pt-0.5">
+								<span>Operator:</span>
+								{#if assignmentsMap[appt.id]?.assignedToUserName}
+									<span class="font-semibold text-sky-400">{assignmentsMap[appt.id].assignedToUserName}</span>
+								{:else}
+									<span class="italic text-muted-foreground">Unassigned</span>
+								{/if}
+							</div>
+						{/if}
 						<div class="mobile-card__footer"><span class="mobile-card__amount">{formatAmount(appt.payableAmount)}</span></div>
 					</a>
 				{/each}

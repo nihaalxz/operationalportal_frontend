@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
-	import { login } from '$lib/stores/auth';
+	import { login, getIsReceptionist } from '$lib/stores/auth';
 	import {
 		AuthenticationError,
 		RateLimitError,
@@ -45,7 +45,7 @@
 		isLoading = true;
 		try {
 			await login(email, password);
-			await goto('/dashboard', { replaceState: true });
+			await goto(getIsReceptionist() ? '/visas' : '/dashboard', { replaceState: true });
 		} catch (err) {
 			if (err instanceof ValidationError || err instanceof AuthenticationError) {
 				errorMessage = 'Invalid username or password. Please try again.';
