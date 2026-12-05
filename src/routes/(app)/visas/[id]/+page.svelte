@@ -254,8 +254,9 @@
 			actionError = 'Please select a Supplier Partner for the initial government fee payment.';
 			return;
 		}
-		if (!(Number(initialFee.amount) > 0)) {
-			actionError = 'Initial government fee amount must be greater than 0 BHD.';
+		const rawAmount = Number(initialFee.amount ?? 0);
+		if (Number.isNaN(rawAmount) || rawAmount < 0) {
+			actionError = 'Initial government fee amount cannot be negative.';
 			return;
 		}
 
@@ -364,34 +365,20 @@
 		isSubmitting = true;
 		actionError = '';
 		try {
-			const formData = new FormData();
-			if (rejectionDocumentFile) {
-				formData.append('rejection_document', rejectionDocumentFile);
-				formData.append('rejectionDocument', rejectionDocumentFile);
-			}
-			const noteText = descNote?.trim() || 'Rejected by operational staff';
-			formData.append('desc_note', noteText);
-			formData.append('descNote', noteText);
-			const feeVal = (rejectionFee ?? 0).toString();
-			formData.append('rejection_fee', feeVal);
-			formData.append('rejectionFee', feeVal);
-			const payVal = (visaPayableAmount ?? 0).toString();
-			formData.append('payable_amount', payVal);
-			formData.append('payableAmount', payVal);
-			if (refundNote?.trim()) {
-				formData.append('refund_note', refundNote.trim());
-				formData.append('refundNote', refundNote.trim());
-			}
-
+			const noteText = descNote?.trim() || 'Rejected by Receptionist';
 			await apiFetch(`/api/visas/${visaId}/reject`, {
 				method: 'POST',
-				body: formData
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify({
+					desc_note: noteText,
+					descNote: noteText
+				})
 			});
 
 			showRejectModal = false;
 			await load();
 		} catch (err: any) {
-			actionError = err.message || 'Failed to reject application.';
+			actionError = err.message || 'Failed to mark visa as Reject Pending.';
 		} finally {
 			isSubmitting = false;
 		}
@@ -483,10 +470,11 @@
 	const isStep1Done = $derived(data ? ['success', 'paid', 'verified'].includes(data.paymentStatus.toLowerCase()) : false);
 	const normProcStatus = $derived(data ? data.processingStatus.trim().toLowerCase().replace(/_/g, ' ') : '');
 	const isOperatorWorkComplete = $derived(normProcStatus === 'operator work complete');
+	const isRejectPending = $derived(normProcStatus === 'reject pending');
 	const hasApprovedInitialGovtFee = $derived(
 		(data?.govtFees ?? []).some(
 			(f) =>
-				(f.amount || 0) > 0 &&
+				(f.amount ?? 0) >= 0 &&
 				['verified', 'paid', 'approved', 'posted', 'success'].includes((f.status || '').toLowerCase())
 		)
 	);
@@ -497,6 +485,7 @@
 					'under review',
 					'processing',
 					'operator work complete',
+					'reject pending',
 					'approved',
 					'rejected',
 					'completed',
@@ -510,7 +499,7 @@
 	);
 	const isStep3Done = $derived(
 		data
-			? ['operator work complete', 'approved', 'rejected', 'completed', 'closed', 'deal cancelled'].includes(normProcStatus)
+			? ['operator work complete', 'reject pending', 'approved', 'rejected', 'completed', 'closed', 'deal cancelled'].includes(normProcStatus)
 			: false
 	);
 	const isStep3Active = $derived(data ? !isClosed && ['under review', 'processing'].includes(normProcStatus) : false);
@@ -565,9 +554,9 @@
 		{
 			number: 4,
 			label: 'Visa Status',
-			subtitle: isStep4Done ? (isRejected ? 'Rejected' : 'Approved') : isOperatorWorkComplete ? 'Awaiting Receptionist' : 'Awaiting',
+			subtitle: isStep4Done ? (isRejected ? 'Rejected' : 'Approved') : isRejectPending ? 'Reject Pending (Accounts)' : isOperatorWorkComplete ? 'Awaiting Receptionist' : 'Awaiting',
 			isDone: isStep4Done,
-			isActive: !isClosed && isOperatorWorkComplete,
+			isActive: !isClosed && (isOperatorWorkComplete || isRejectPending),
 			isRejected: isRejected
 		}
 	]);
@@ -890,7 +879,7 @@
 
 						{#if !hasApprovedInitialGovtFee}
 							<div class="p-3 rounded-lg bg-amber-500/10 border border-amber-500/25 text-xs text-amber-800 dark:text-amber-300">
-								Initial government fee is awaiting approval in the Accounts Portal. Once approved there, click <strong>Operator Work Complete</strong> to hand off this application to the Receptionist.
+								Initial government/supplier fee is awaiting approval in the Accounts Portal. Once approved there, this application will automatically advance to <strong>Operator Work Complete</strong> for Receptionist review.
 							</div>
 						{/if}
 
@@ -927,6 +916,27 @@
 						{#if data.applicants[0]?.govtFeeReference}
 							<span class="text-xs font-mono bg-background border border-border px-2.5 py-1 rounded-md font-semibold text-foreground">Gov ID: {data.applicants[0].govtFeeReference}</span>
 						{/if}
+					</div>
+				{:else if isRejectPending}
+					<!-- Reject Pending Accounts Settlement Banner -->
+					<div class="p-4 bg-amber-500/10 border border-amber-500/30 rounded-xl space-y-2">
+						<div class="flex flex-wrap items-center justify-between gap-2">
+							<div class="flex items-center gap-2">
+								<span class="px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider bg-amber-600 text-white">Reject Pending</span>
+								<p class="text-sm font-bold text-amber-900 dark:text-amber-200">Awaiting Accounts Portal Rejection Settlement</p>
+							</div>
+							{#if data.applicants[0]?.govtFeeReference}
+								<span class="text-xs font-mono bg-background border border-border px-2.5 py-1 rounded-md font-semibold text-foreground">Gov ID: {data.applicants[0].govtFeeReference}</span>
+							{/if}
+						</div>
+						{#if data.rejectionNote}
+							<p class="text-xs text-muted-foreground">
+								<strong>Receptionist Reason:</strong> {data.rejectionNote}
+							</p>
+						{/if}
+						<p class="text-[11px] text-muted-foreground">
+							Receptionist has initiated rejection. Final payable adjustment, rejection fee, refund settlement, and rejection letter upload are completed in the Accounts Portal (<strong>Operations</strong> tab).
+						</p>
 					</div>
 				{:else if data.processingStatus.toLowerCase() === 'approved'}
 					{#if !data.visaDocument}
@@ -1095,7 +1105,28 @@
 											</button>
 										</div>
 									</div>
-								{:else if data.processingStatus.toLowerCase() === 'approved'}
+								{:else if isRejectPending}
+					<!-- Reject Pending Accounts Settlement Banner -->
+					<div class="p-4 bg-amber-500/10 border border-amber-500/30 rounded-xl space-y-2">
+						<div class="flex flex-wrap items-center justify-between gap-2">
+							<div class="flex items-center gap-2">
+								<span class="px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider bg-amber-600 text-white">Reject Pending</span>
+								<p class="text-sm font-bold text-amber-900 dark:text-amber-200">Awaiting Accounts Portal Rejection Settlement</p>
+							</div>
+							{#if data.applicants[0]?.govtFeeReference}
+								<span class="text-xs font-mono bg-background border border-border px-2.5 py-1 rounded-md font-semibold text-foreground">Gov ID: {data.applicants[0].govtFeeReference}</span>
+							{/if}
+						</div>
+						{#if data.rejectionNote}
+							<p class="text-xs text-muted-foreground">
+								<strong>Receptionist Reason:</strong> {data.rejectionNote}
+							</p>
+						{/if}
+						<p class="text-[11px] text-muted-foreground">
+							Receptionist has initiated rejection. Final payable adjustment, rejection fee, refund settlement, and rejection letter upload are completed in the Accounts Portal (<strong>Operations</strong> tab).
+						</p>
+					</div>
+				{:else if data.processingStatus.toLowerCase() === 'approved'}
 									<div class="flex items-center justify-between p-3.5 bg-amber-500/10 rounded-xl border border-amber-500/25">
 										<div class="flex items-center gap-3 min-w-0">
 											<div class="p-2 bg-amber-500/20 text-amber-700 dark:text-amber-300 rounded-lg shrink-0">
@@ -1451,7 +1482,7 @@
 
 							<div class="space-y-1">
 								<label for="fee-amount-{index}" class="text-[10px] font-bold text-muted-foreground/80 uppercase">Amount (BHD) *</label>
-								<input id="fee-amount-{index}" type="number" step="0.001" bind:value={fee.amount} class="w-full px-2.5 py-1.5 text-xs border border-border rounded-md bg-background text-foreground focus:ring-1 focus:ring-primary" />
+								<input id="fee-amount-{index}" type="number" min="0" step="0.001" bind:value={fee.amount} class="w-full px-2.5 py-1.5 text-xs border border-border rounded-md bg-background text-foreground focus:ring-1 focus:ring-primary" />
 							</div>
 							
 							<div class="space-y-1">
@@ -1559,80 +1590,35 @@
 <!-- 4. Reject Modal -->
 {#if showRejectModal}
 	<div class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-xs" role="dialog" aria-modal="true">
-		<div class="bg-background border border-border w-full max-w-md rounded-xl shadow-lg flex flex-col max-h-[90vh]">
+		<div class="bg-background border border-border w-full max-w-md rounded-xl shadow-lg flex flex-col">
 			<div class="flex items-center justify-between px-5 py-4 border-b border-border">
 				<h2 class="text-base font-bold text-foreground">Reject Visa Application</h2>
 				<button class="text-muted-foreground hover:text-foreground text-lg cursor-pointer" onclick={() => (showRejectModal = false)} aria-label="Close modal">&times;</button>
 			</div>
 			
-			<div class="p-5 overflow-y-auto space-y-4">
+			<div class="p-5 space-y-4">
 				{#if actionError}
 					<div class="p-3 text-xs rounded bg-destructive/10 text-destructive border border-destructive/20 font-medium" role="alert">{actionError}</div>
 				{/if}
-				
-				<div class="space-y-1.5">
-					<label for="rejection-doc-upload" class="text-[10px] font-bold text-muted-foreground uppercase tracking-wider">Upload Rejection Letter (PDF/Image)</label>
-					<input id="rejection-doc-upload" type="file" onchange={(e) => {
-						const file = e.currentTarget.files?.[0];
-						if (file) rejectionDocumentFile = file;
-					}} class="w-full text-xs text-muted-foreground file:mr-2.5 file:py-1.5 file:px-3 file:rounded-md file:border-0 file:text-xs file:font-semibold file:bg-primary/10 file:text-primary file:cursor-pointer" />
-				</div>
 
-				<div class="space-y-1.5">
-					<label for="rejection-fee-input" class="text-[10px] font-bold text-muted-foreground uppercase tracking-wider">Rejection Fee (BHD)</label>
-					<input id="rejection-fee-input" type="number" step="0.001" bind:value={rejectionFee} class="w-full px-3 py-2 text-sm border border-border rounded-lg bg-background text-foreground focus:outline-hidden focus:ring-2 focus:ring-primary/20 focus:border-primary" placeholder="0" />
-				</div>
-
-				<div class="space-y-1.5">
-					<label for="visa-payable-amount-input" class="text-[10px] font-bold text-muted-foreground uppercase tracking-wider">Visa Payable Amount (BHD)</label>
-					<input id="visa-payable-amount-input" type="number" step="0.001" bind:value={visaPayableAmount} class="w-full px-3 py-2 text-sm border border-border rounded-lg bg-background text-foreground focus:outline-hidden focus:ring-2 focus:ring-primary/20 focus:border-primary" placeholder="Enter visa payable amount" />
+				<div class="p-3 rounded-lg bg-amber-500/10 border border-amber-500/25 text-xs text-amber-900 dark:text-amber-200 leading-relaxed">
+					Submitting will move this visa to <strong>Reject Pending</strong>. Accounts Portal will then handle payable adjustment, rejection fee, refund settlement, and uploading the rejection letter.
 				</div>
 				
 				<div class="space-y-1.5">
 					<label for="rejection-reason-input" class="text-[10px] font-bold text-muted-foreground uppercase tracking-wider">Rejection Reason</label>
 					<textarea id="rejection-reason-input" bind:value={descNote} class="w-full px-3 py-2 text-sm border border-border rounded-lg bg-background text-foreground focus:outline-hidden focus:ring-2 focus:ring-primary/20 focus:border-primary" rows="3" placeholder="State official rejection reason"></textarea>
 				</div>
-
-				<div class="space-y-1.5">
-					<label for="refund-note-input" class="text-[10px] font-bold text-muted-foreground uppercase tracking-wider">Refund Note for Accounts</label>
-					<textarea id="refund-note-input" bind:value={refundNote} class="w-full px-3 py-2 text-sm border border-border rounded-lg bg-background text-foreground focus:outline-hidden focus:ring-2 focus:ring-primary/20 focus:border-primary" rows="2" placeholder="Refund instructions..."></textarea>
-				</div>
-
-				<!-- Financial Rejection Preview Card -->
-				<div class="p-3.5 bg-card border border-border rounded-xl space-y-2 text-xs">
-					<div class="flex items-center justify-between border-b border-border/60 pb-1.5">
-						<span class="text-[10px] font-bold text-muted-foreground uppercase tracking-wider">Financial Rejection Preview</span>
-						<span class="text-[10px] px-2 py-0.5 rounded font-mono font-bold bg-primary/10 text-primary">Head Balance Credit</span>
-					</div>
-					<div class="space-y-1 text-muted-foreground font-medium">
-						<div class="flex justify-between">
-							<span>Visa Payable Amount:</span>
-							<span class="font-bold text-foreground font-mono">{formatAmount(visaPayableAmount)}</span>
-						</div>
-						<div class="flex justify-between">
-							<span>Government/Supplier Fees Paid:</span>
-							<span class="font-bold text-foreground font-mono">{formatAmount(actuallyPaidGovtFees)}</span>
-						</div>
-						<div class="flex justify-between">
-							<span>Rejection Fee (Agency Retained):</span>
-							<span class="font-bold text-foreground font-mono">{formatAmount(rejectionFee)}</span>
-						</div>
-						<div class="border-t border-border/80 pt-1.5 flex justify-between font-bold text-sm text-emerald-600 dark:text-emerald-400">
-							<span>Balance Adjustment to Head:</span>
-							<span class="font-mono">+{formatAmount(calculatedBalanceAdjustment)}</span>
-						</div>
-					</div>
-				</div>
 			</div>
 			
 			<div class="flex justify-end gap-2 px-5 py-3 border-t border-border bg-muted/15 rounded-b-xl">
 				<button class="px-4 py-2 text-xs font-semibold border border-border bg-background hover:bg-muted text-foreground rounded-lg transition-colors" onclick={() => (showRejectModal = false)} disabled={isSubmitting}>Cancel</button>
-				<button class="px-4 py-2 text-xs font-bold text-white bg-destructive hover:opacity-95 rounded-lg transition-opacity flex items-center gap-1.5" onclick={submitReject} disabled={isSubmitting}>
+				<button class="px-4 py-2 text-xs font-bold text-white bg-destructive hover:opacity-95 rounded-lg transition-opacity flex items-center gap-1.5 cursor-pointer" onclick={submitReject} disabled={isSubmitting}>
 					{#if isSubmitting}
 						<svg class="animate-spin h-3 w-3 text-white" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"/><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"/></svg>
-						Rejecting...
+						Submitting...
 					{:else}
-						Confirm Rejection
+						Mark Reject Pending
 					{/if}
 				</button>
 			</div>

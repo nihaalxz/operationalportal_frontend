@@ -450,8 +450,9 @@
 
 	async function submitAddPayment(e: Event) {
 		e.preventDefault();
-		if (addPayAmount <= 0) {
-			addPayError = 'Payment amount must be greater than 0 BHD.';
+		const rawAddPay = Number(addPayAmount ?? 0);
+		if (Number.isNaN(rawAddPay) || rawAddPay < 0) {
+			addPayError = 'Payment amount cannot be negative.';
 			return;
 		}
 		if (!addPaySupplierId) {
@@ -1004,7 +1005,7 @@
 
 							<div class="space-y-1">
 								<label for="vfs-fee-amount-{index}" class="text-[10px] font-bold text-muted-foreground/80 uppercase">Amount (BHD) *</label>
-								<input id="vfs-fee-amount-{index}" type="number" step="0.001" bind:value={fee.amount} class="w-full px-2.5 py-1.5 text-xs border border-border rounded-md bg-background text-foreground focus:ring-1 focus:ring-primary" />
+								<input id="vfs-fee-amount-{index}" type="number" min="0" step="0.001" bind:value={fee.amount} class="w-full px-2.5 py-1.5 text-xs border border-border rounded-md bg-background text-foreground focus:ring-1 focus:ring-primary" />
 							</div>
 							
 							<div class="space-y-1">
@@ -1295,7 +1296,7 @@
 						type="number"
 						id="addPayAmountVfs"
 						step="0.001"
-						min="0.001"
+						min="0"
 						bind:value={addPayAmount}
 						placeholder="0.000"
 						class="w-full h-9 bg-background border border-border rounded-lg px-3 text-xs font-mono font-bold focus:outline-none focus:ring-2 focus:ring-primary/20 text-foreground"

@@ -20,6 +20,7 @@ const PROCESSING_STATUS_MAP: Record<string, StatusConfig> = {
   document_update_requested: { label: 'Document Update Requested', variant: 'warning', ariaLabel: 'Status: Document Update Requested' },
   documents_resubmitted: { label: 'Documents Resubmitted', variant: 'warning', ariaLabel: 'Status: Documents Resubmitted' },
   approved: { label: 'Approved', variant: 'success', ariaLabel: 'Status: Approved' },
+  reject_pending: { label: 'Reject Pending', variant: 'warning', ariaLabel: 'Status: Reject Pending' },
   rejected: { label: 'Rejected', variant: 'destructive', ariaLabel: 'Status: Rejected' },
   completed: { label: 'Completed', variant: 'success', ariaLabel: 'Status: Completed' },
   cancelled: { label: 'Cancelled', variant: 'outline', ariaLabel: 'Status: Cancelled' },

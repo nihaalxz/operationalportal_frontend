@@ -82,6 +82,7 @@
 		{ value: 'under_review', label: 'Under Review' },
 		{ value: 'operator_work_complete', label: 'Operator Work Complete' },
 		{ value: 'approved', label: 'Approved' },
+		{ value: 'reject_pending', label: 'Reject Pending' },
 		{ value: 'rejected', label: 'Rejected' },
 		{ value: 'deal_cancelled', label: 'Deal Cancelled' }
 	];
