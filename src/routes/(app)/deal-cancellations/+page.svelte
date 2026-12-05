@@ -407,8 +407,8 @@
 										<div class="font-medium text-foreground">{item.requestedByName}</div>
 										<div class="text-[11px] text-muted-foreground">{formatDate(item.requestedAt)}</div>
 									</td>
-									<td class="py-3.5 px-4 max-w-xs">
-										<p class="text-foreground/90 line-clamp-2">{item.reason || '—'}</p>
+									<td class="py-3.5 px-4 min-w-[220px] max-w-md">
+										<p class="text-foreground/90 whitespace-pre-wrap break-words leading-relaxed">{item.reason || '—'}</p>
 										{#if item.reviewedByName && item.reviewedAt}
 											<p class="text-[10px] text-muted-foreground mt-0.5">
 												Reviewed by {item.reviewedByName} on {formatDate(item.reviewedAt)}
@@ -539,7 +539,7 @@
 					{#if approvingItem.reason}
 						<div class="pt-1 border-t border-border/50">
 							<span class="text-muted-foreground block">Operator Reason:</span>
-							<span class="text-foreground">{approvingItem.reason}</span>
+							<span class="text-foreground whitespace-pre-wrap break-words">{approvingItem.reason}</span>
 						</div>
 					{/if}
 				</div>
