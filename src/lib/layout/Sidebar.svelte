@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { onMount } from 'svelte';
 	import { page } from '$app/stores';
 	import { goto } from '$app/navigation';
 	import { authState, hasPermission, isOperationalAdmin, isReceptionist, logout } from '$lib/stores/auth';
@@ -16,8 +17,29 @@
 	import Users from '@lucide/svelte/icons/users';
 	import Ban from '@lucide/svelte/icons/ban';
 	import LogOut from '@lucide/svelte/icons/log-out';
+	import ChevronLeft from '@lucide/svelte/icons/chevron-left';
+	import ChevronRight from '@lucide/svelte/icons/chevron-right';
 
 	let { collapsed = $bindable(false) } = $props();
+
+	const SIDEBAR_STORAGE_KEY = 'txops_sidebar_collapsed';
+
+	onMount(() => {
+		try {
+			collapsed = localStorage.getItem(SIDEBAR_STORAGE_KEY) === 'true';
+		} catch {
+			// Ignore storage access errors
+		}
+	});
+
+	function toggleCollapse() {
+		collapsed = !collapsed;
+		try {
+			localStorage.setItem(SIDEBAR_STORAGE_KEY, String(collapsed));
+		} catch {
+			// Ignore storage access errors
+		}
+	}
 
 	const pendingApplicationsCount = $derived(getPendingCount());
 	const pendingDealCancelCount = $derived(getPendingDealCancelCount());
@@ -76,6 +98,7 @@
 	});
 </script>
 
+<Tooltip.Provider delayDuration={150}>
 <aside
 	class={cn(
 		'flex flex-col h-full shrink-0 transition-all duration-300 select-none relative z-50',
@@ -85,6 +108,25 @@
 		collapsed ? 'w-16' : 'w-64'
 	)}
 >
+	<!-- Collapse / Expand Toggle -->
+	<button
+		type="button"
+		onclick={toggleCollapse}
+		title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+		aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+		class={cn(
+			'hidden lg:flex items-center justify-center absolute -right-3.5 top-5 z-50 h-7 w-7 rounded-full border shadow-sm transition-colors cursor-pointer',
+			$isOperationalAdmin
+				? 'bg-[#1e0710] border-[#5a1830] text-rose-200 hover:text-white hover:bg-[#380e1e]'
+				: 'bg-slate-900 border-slate-700 text-slate-300 hover:text-white hover:bg-slate-800'
+		)}
+	>
+		{#if collapsed}
+			<ChevronRight class="h-3.5 w-3.5" />
+		{:else}
+			<ChevronLeft class="h-3.5 w-3.5" />
+		{/if}
+	</button>
 	<!-- Brand / Logo Area -->
 	<div
 		class={cn(
@@ -341,4 +383,5 @@
 		{/if}
 	</div>
 </aside>
+</Tooltip.Provider>
 
