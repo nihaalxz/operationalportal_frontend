@@ -325,7 +325,7 @@
 						type="text"
 						bind:value={searchQuery}
 						oninput={handleSearchInput}
-						placeholder="Search ref no, head/agent, operator..."
+						placeholder="Search ref no, head/agent, salesman, operator..."
 						class="w-full pl-3 pr-3 py-2 text-xs bg-background border border-border rounded-lg text-foreground outline-none focus:ring-2 focus:ring-primary/20"
 					/>
 				</div>
@@ -359,6 +359,7 @@
 								<th class="py-3 px-4 font-bold">Booking Ref</th>
 								<th class="py-3 px-4 font-bold">Service</th>
 								<th class="py-3 px-4 font-bold">Head / Agent</th>
+								<th class="py-3 px-4 font-bold">Salesman</th>
 								<th class="py-3 px-4 font-bold text-right">Payable</th>
 								<th class="py-3 px-4 font-bold text-right">Approved Cost</th>
 								<th class="py-3 px-4 font-bold text-right">Deduction (Profit)</th>
@@ -390,6 +391,9 @@
 										<div class="text-[10px] uppercase tracking-wider text-muted-foreground font-semibold">
 											{item.clientType === 'agent' ? 'Agent Wallet' : 'Customer Head'}
 										</div>
+									</td>
+									<td class="py-3.5 px-4 whitespace-nowrap font-medium text-foreground">
+										{item.salesmanName || '—'}
 									</td>
 									<td class="py-3.5 px-4 text-right font-mono text-muted-foreground whitespace-nowrap">
 										{formatAmount(item.payableAmount)}

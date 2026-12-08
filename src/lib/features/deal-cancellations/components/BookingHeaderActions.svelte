@@ -33,7 +33,8 @@
 			normStatus === 'documents resubmitted' ||
 			normStatus === 'documents_resubmitted' ||
 			normStatus === 'operator work complete' ||
-			normStatus === 'operator_work_complete'
+			normStatus === 'operator_work_complete' ||
+			normStatus === 'approved'
 	);
 	const isDealCancelPending = $derived((dealCancellation?.status || '').toLowerCase() === 'pending');
 	const canDealCancel = $derived(

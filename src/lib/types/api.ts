@@ -173,6 +173,7 @@ export interface VisaApplicationDetailResponse {
   id: number;
   documentNumber?: string | null;
   userId: number;
+  salesmanName?: string | null;
   countryId: number;
   countryName?: string | null;
   visaPackId: number;
@@ -231,6 +232,7 @@ export interface VfsAppointmentDetailResponse {
   id: number;
   documentNumber?: string | null;
   createdBy: number;
+  salesmanName?: string | null;
   headId: number | null;
   headName: string | null;
   clientType: string | null;
@@ -287,6 +289,7 @@ export interface HolidayPackageDetailResponse {
   id: number;
   documentNumber?: string | null;
   createdBy: number;
+  salesmanName?: string | null;
   headId: number | null;
   headName: string | null;
   clientType: string | null;
@@ -345,6 +348,7 @@ export interface DealCancellationResponse {
   reviewedByName?: string | null;
   reviewedAt?: string | null;
   reviewNote?: string | null;
+  salesmanName?: string | null;
 }
 
 export interface DealCancellationSummaryCounts {
