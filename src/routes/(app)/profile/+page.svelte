@@ -2,7 +2,16 @@
 	import { authState, updateProfileState } from '$lib/stores/auth';
 	import { apiFetch } from '$lib/api/api-client';
 	import { ValidationError, AuthenticationError } from '$lib/api/problem-details';
+	import {
+		getProfileSalaryWallet,
+		type StaffSalaryWalletResponse
+	} from '$lib/features/profile/api';
+	import SalaryWalletView from '$lib/features/profile/SalaryWalletView.svelte';
+	import { page } from '$app/stores';
+	import { goto } from '$app/navigation';
 	import { onMount } from 'svelte';
+	import User from '@lucide/svelte/icons/user';
+	import Wallet from '@lucide/svelte/icons/wallet';
 
 	let name = $state('');
 	let avatarUrl = $state('');
@@ -27,6 +36,40 @@
 
 	let fileInputEl: HTMLInputElement | undefined = $state();
 
+	// Salary Wallet state
+	let salaryWallet = $state<StaffSalaryWalletResponse | null>(null);
+	let isLoadingSalary = $state(false);
+	let salaryError = $state('');
+	let salaryFilterMonth = $state('');
+	let salaryFilterYear = $state('');
+	let salaryFilterType = $state('');
+
+	let activeTab = $derived<'account' | 'salary'>(
+		$page.url.searchParams.get('tab') === 'salary' ? 'salary' : 'account'
+	);
+
+	function handleTabChange(tab: 'account' | 'salary') {
+		const params = new URLSearchParams($page.url.searchParams);
+		params.set('tab', tab);
+		goto(`?${params.toString()}`, { replaceState: true, keepFocus: true });
+	}
+
+	async function loadSalaryWallet() {
+		isLoadingSalary = true;
+		salaryError = '';
+		try {
+			salaryWallet = await getProfileSalaryWallet({
+				month: salaryFilterMonth ? Number(salaryFilterMonth) : null,
+				year: salaryFilterYear ? Number(salaryFilterYear) : null,
+				type: salaryFilterType || undefined
+			});
+		} catch (err: any) {
+			salaryError = err?.detail || err?.message || 'Unable to load salary wallet right now.';
+		} finally {
+			isLoadingSalary = false;
+		}
+	}
+
 	// Hydrate profile data from authState when available
 	$effect(() => {
 		if ($authState.user) {
@@ -35,8 +78,9 @@
 		}
 	});
 
-	// Check if hash matches for anchor link (scroll to reset password section)
+	// Check if hash matches for anchor link (scroll to reset password section) and load salary wallet
 	onMount(() => {
+		loadSalaryWallet();
 		if (window.location.hash === '#reset-password') {
 			const el = document.getElementById('reset-password-section');
 			if (el) el.scrollIntoView({ behavior: 'smooth' });
@@ -155,12 +199,53 @@
 	<title>Profile Settings — Texas Operational Portal</title>
 </svelte:head>
 
-<div class="profile-container">
-	<div class="page-header">
-		<h1 class="page-title">Profile Settings</h1>
-		<p class="page-desc">Manage your operational account settings and security</p>
+<div class="profile-container space-y-6">
+	<div class="bg-card border border-border rounded-xl p-6 shadow-xs flex flex-col sm:flex-row sm:items-center gap-5">
+		<div class="flex items-center gap-4">
+			{#if avatarUrl.trim()}
+				<img src={avatarUrl} alt="Avatar" class="h-16 w-16 rounded-full object-cover border border-primary/20 shadow-sm shrink-0" />
+			{:else}
+				<div class="h-16 w-16 rounded-full bg-primary/10 text-primary flex items-center justify-center font-bold text-xl border border-primary/20 shadow-sm shrink-0">
+					{name.charAt(0).toUpperCase() || '?'}
+				</div>
+			{/if}
+			<div class="space-y-1">
+				<div class="flex flex-wrap items-center gap-2">
+					<h1 class="text-xl font-bold text-foreground">{$authState.user?.name || 'Profile Settings'}</h1>
+					{#if $authState.user?.userType}
+						<span class="inline-flex text-[10px] uppercase tracking-wider font-bold text-primary bg-primary/10 px-2.5 py-0.5 rounded-full">
+							{$authState.user.userType}
+						</span>
+					{/if}
+				</div>
+				<p class="text-xs text-muted-foreground">{$authState.user?.email || 'Manage your operational account settings and security'}</p>
+			</div>
+		</div>
 	</div>
 
+	<!-- Profile Navigation Tabs -->
+	<div class="border-b border-border overflow-x-auto">
+		<nav class="flex gap-6 -mb-[1px] min-w-max">
+			<button
+				type="button"
+				onclick={() => handleTabChange('account')}
+				class="pb-3 text-sm font-medium transition-colors border-b-2 flex items-center gap-2 focus:outline-none cursor-pointer {activeTab === 'account' ? 'border-primary text-primary font-semibold' : 'border-transparent text-muted-foreground hover:text-foreground'}"
+			>
+				<User class="h-4 w-4" />
+				<span>Account & Security</span>
+			</button>
+			<button
+				type="button"
+				onclick={() => handleTabChange('salary')}
+				class="pb-3 text-sm font-medium transition-colors border-b-2 flex items-center gap-2 focus:outline-none cursor-pointer {activeTab === 'salary' ? 'border-primary text-primary font-semibold' : 'border-transparent text-muted-foreground hover:text-foreground'}"
+			>
+				<Wallet class="h-4 w-4" />
+				<span>Salary Wallet & Statement</span>
+			</button>
+		</nav>
+	</div>
+
+	{#if activeTab === 'account'}
 	<div class="profile-grid">
 		<!-- Profile Info Section -->
 		<section class="settings-card" aria-labelledby="profile-info-heading">
@@ -318,11 +403,23 @@
 			</form>
 		</section>
 	</div>
+	{:else if activeTab === 'salary'}
+		<SalaryWalletView
+			{salaryWallet}
+			loading={isLoadingSalary}
+			errorMsg={salaryError}
+			userEmail={$authState.user?.email ?? ''}
+			bind:filterMonth={salaryFilterMonth}
+			bind:filterYear={salaryFilterYear}
+			bind:filterType={salaryFilterType}
+			onReload={loadSalaryWallet}
+		/>
+	{/if}
 </div>
 
 <style>
 	.profile-container {
-		max-width: 1000px;
+		max-width: 1120px;
 		margin: 0 auto;
 	}
 	.profile-grid {

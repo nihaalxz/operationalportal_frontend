@@ -12,6 +12,7 @@
 	import Map from '@lucide/svelte/icons/map';
 	import Users from '@lucide/svelte/icons/users';
 	import Ban from '@lucide/svelte/icons/ban';
+	import Mail from '@lucide/svelte/icons/mail';
 	import User from '@lucide/svelte/icons/user';
 
 	const pendingCount = $derived(getPendingCount());
@@ -24,6 +25,7 @@
 	const isHolidaysActive = $derived($page.url.pathname.startsWith('/holidays'));
 	const isOperatorsActive = $derived($page.url.pathname.startsWith('/operators'));
 	const isDealCancelsActive = $derived($page.url.pathname.startsWith('/deal-cancellations'));
+	const isEmailActive = $derived($page.url.pathname.startsWith('/email'));
 	const isProfileActive = $derived($page.url.pathname.startsWith('/profile'));
 
 	const activeColorClass = $derived(
@@ -39,6 +41,19 @@
 		style="padding-bottom: env(safe-area-inset-bottom);"
 	>
 		<nav class="flex items-center justify-around h-16 w-full px-1" aria-label="Mobile Navigation">
+			<!-- Email (All Staff incl. Receptionist) -->
+			<a
+				href="/email"
+				class={cn(
+					'flex flex-col items-center justify-center flex-1 h-full gap-1 transition-all duration-200 text-center touch-manipulation',
+					isEmailActive ? activeColorClass : 'text-muted-foreground hover:text-foreground'
+				)}
+				aria-label="Email"
+			>
+				<Mail class="h-5 w-5 shrink-0" />
+				<span class="text-[10px] font-medium tracking-tight">Email</span>
+			</a>
+
 			{#if !$isReceptionist}
 				<!-- 1. Dashboard -->
 				<a
@@ -155,6 +170,19 @@
 					<span class="text-[10px] font-medium tracking-tight">Cancels</span>
 				</a>
 			{/if}
+
+			<!-- Email (All Staff incl. Receptionist) -->
+			<a
+				href="/email"
+				class={cn(
+					'flex flex-col items-center justify-center flex-1 h-full gap-1 transition-all duration-200 text-center touch-manipulation',
+					isEmailActive ? activeColorClass : 'text-muted-foreground hover:text-foreground'
+				)}
+				aria-label="Email"
+			>
+				<Mail class="h-5 w-5 shrink-0" />
+				<span class="text-[10px] font-medium tracking-tight">Email</span>
+			</a>
 
 			{#if !$isReceptionist}
 				<!-- 7. Profile -->

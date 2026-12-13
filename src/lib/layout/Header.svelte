@@ -13,6 +13,7 @@
 	import Bell from '@lucide/svelte/icons/bell';
 	import User from '@lucide/svelte/icons/user';
 	import Key from '@lucide/svelte/icons/key';
+	import Wallet from '@lucide/svelte/icons/wallet';
 	import LogOut from '@lucide/svelte/icons/log-out';
 
 	let isDark = $state(false);
@@ -207,6 +208,13 @@
 					>
 						<User class="mr-2 h-4 w-4" />
 						<span>Profile Settings</span>
+					</DropdownMenu.Item>
+					<DropdownMenu.Item
+						onclick={() => goto('/profile?tab=salary')}
+						class="cursor-pointer text-xs font-medium"
+					>
+						<Wallet class="mr-2 h-4 w-4 text-emerald-600" />
+						<span>My Salary Wallet</span>
 					</DropdownMenu.Item>
 					<DropdownMenu.Item
 						onclick={() => {

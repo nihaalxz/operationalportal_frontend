@@ -16,6 +16,8 @@
 	import Map from '@lucide/svelte/icons/map';
 	import Users from '@lucide/svelte/icons/users';
 	import Ban from '@lucide/svelte/icons/ban';
+	import Mail from '@lucide/svelte/icons/mail';
+	import User from '@lucide/svelte/icons/user';
 	import LogOut from '@lucide/svelte/icons/log-out';
 	import ChevronLeft from '@lucide/svelte/icons/chevron-left';
 	import ChevronRight from '@lucide/svelte/icons/chevron-right';
@@ -58,6 +60,7 @@
 			{ href: '/visas', label: 'Visas', icon: FileText, permission: 'visas', receptionistAllowed: true },
 			{ href: '/vfs', label: 'VFS Appointments', icon: Calendar, permission: 'vfs', receptionistAllowed: true },
 			{ href: '/holidays', label: 'Holiday Packages', icon: Map, permission: 'holidays', receptionistAllowed: true },
+			{ href: '/email', label: 'Email', icon: Mail, always: true, receptionistAllowed: true },
 			{ href: '/operators', label: 'Operators & Workload', icon: Users, adminOnly: true, receptionistAllowed: false },
 			{
 				href: '/deal-cancellations',
@@ -65,6 +68,13 @@
 				icon: Ban,
 				adminOnly: true,
 				badge: pendingDealCancelCount,
+				receptionistAllowed: false
+			},
+			{
+				href: '/profile',
+				label: 'Profile Settings',
+				icon: User,
+				always: true,
 				receptionistAllowed: false
 			}
 		].filter((item) => {

@@ -49,18 +49,20 @@ export interface RequestOptions extends RequestInit {
   token?: string;
   /** Skip refresh logic for auth endpoints */
   skipRefresh?: boolean;
+  /** Skip the short-lived GET response cache */
+  noCache?: boolean;
 }
 
 // ---------------------------------------------------------------------------
 // Core apiFetch — the single fetch entry-point for the entire application
 // ---------------------------------------------------------------------------
 export async function apiFetch<T>(path: string, options: RequestOptions = {}): Promise<T> {
-  const { baseUrl = BASE_URL, params, token, headers, ...rest } = options;
+  const { baseUrl = BASE_URL, params, token, noCache = false, headers, ...rest } = options;
 
   const method = (rest.method || 'GET').toUpperCase();
   const cacheKey = `${method}:${path}:${JSON.stringify(params || {})}`;
 
-  if (method === 'GET') {
+  if (method === 'GET' && !noCache) {
     const cached = _getCache[cacheKey];
     if (cached && Date.now() - cached.timestamp < CACHE_TTL_MS) {
       return cached.data as T;
@@ -130,9 +132,9 @@ export async function apiFetch<T>(path: string, options: RequestOptions = {}): P
 
   const dataPromise = (isJson ? response.json() : response.text()) as Promise<T>;
   return dataPromise.then((data) => {
-    if (method === 'GET') {
+    if (method === 'GET' && !noCache) {
       _getCache[cacheKey] = { data, timestamp: Date.now() };
-    } else {
+    } else if (method !== 'GET') {
       // Clear the entire GET cache on successful mutations (POST, PUT, DELETE, PATCH)
       for (const key in _getCache) {
         delete _getCache[key];

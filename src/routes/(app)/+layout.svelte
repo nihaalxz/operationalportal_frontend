@@ -20,7 +20,9 @@
 			pathname === '/vfs' ||
 			pathname.startsWith('/vfs/') ||
 			pathname === '/holidays' ||
-			pathname.startsWith('/holidays/')
+			pathname.startsWith('/holidays/') ||
+			pathname === '/email' ||
+			pathname.startsWith('/email/')
 		);
 	}
 
