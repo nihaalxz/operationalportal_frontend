@@ -11,6 +11,9 @@
 		visas: 'Visas',
 		vfs: 'VFS Appointments',
 		holidays: 'Holiday Packages',
+		'leave-requests': 'Leave Requests',
+		'view-history': 'View History',
+		new: 'New Leave Request',
 		profile: 'Profile Settings'
 	};
 

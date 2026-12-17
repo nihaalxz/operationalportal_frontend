@@ -49,7 +49,7 @@
 		justify-content: center;
 		padding: 2rem;
 		background: hsl(var(--background));
-		font-family: 'Inter', ui-sans-serif, system-ui, sans-serif;
+		font-family: 'IBM Plex Sans', ui-sans-serif, system-ui, sans-serif;
 	}
 	.error-page__card {
 		max-width: 400px;

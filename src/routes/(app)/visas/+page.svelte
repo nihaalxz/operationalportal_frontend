@@ -81,6 +81,7 @@
 		{ value: 'pending', label: 'Pending' },
 		{ value: 'under_review', label: 'Under Review' },
 		{ value: 'operator_work_complete', label: 'Operator Work Complete' },
+		{ value: 'govt_portal_processing', label: 'Govt Portal Processing' },
 		{ value: 'approved', label: 'Approved' },
 		{ value: 'reject_pending', label: 'Reject Pending' },
 		{ value: 'rejected', label: 'Rejected' },

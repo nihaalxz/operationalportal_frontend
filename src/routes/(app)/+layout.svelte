@@ -90,7 +90,7 @@
 		class="min-h-[100dvh] h-[100dvh] bg-background text-foreground antialiased flex flex-row overflow-hidden"
 	>
 		<!-- Desktop Sidebar -->
-		<div class="hidden lg:block h-[100dvh] sticky top-0">
+		<div class="hidden lg:block h-[100dvh] sticky top-0 relative z-50 shrink-0">
 			<Sidebar bind:collapsed={sidebarCollapsed} />
 		</div>
 

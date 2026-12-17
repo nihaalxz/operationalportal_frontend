@@ -263,26 +263,28 @@
 	<div class="mobile-cards" aria-label="Pending applications cards">
 		{#each items as item, index (item.entityType + '_' + (item.refNo || item.id))}
 			<div class="mobile-card">
-				<div class="mobile-card__header">
-					<div style="display: flex; align-items: center; gap: 0.5rem;">
-						<span class="text-xs font-mono text-muted-foreground font-semibold">#{startIndex + index + 1}</span>
+				<div class="mobile-card__header mobile-queue-card__header">
+					<div class="mobile-queue-card__id-group">
+						<span class="text-xs font-mono text-muted-foreground font-semibold shrink-0">#{startIndex + index + 1}</span>
 						{#if showService}
 							<AssignmentBadge type={item.entityType} />
 						{/if}
-						<div>
-							<span class="mobile-card__id">{item.refNo}</span>
+						<div class="min-w-0">
+							<span class="mobile-card__id block truncate">{item.refNo}</span>
 							<span class="text-[10px] text-muted-foreground block font-normal">Submitted: {formatDate(item.createdAt)}</span>
 						</div>
 					</div>
-					<StatusBadge status={item.processingStatus} />
+					<div class="shrink-0">
+						<StatusBadge status={item.processingStatus} />
+					</div>
 				</div>
-				<div class="space-y-0.5">
+				<div class="space-y-0.5 mb-2">
 					<p class="mobile-card__title">{item.customer}</p>
 					{#if item.salesmanName}
-						<span class="text-xs text-muted-foreground">Sales: {item.salesmanName}</span>
+						<span class="text-xs text-muted-foreground block">Sales: {item.salesmanName}</span>
 					{/if}
 				</div>
-				<div class="text-xs text-muted-foreground flex flex-wrap items-center gap-x-3 gap-y-1">
+				<div class="text-xs text-muted-foreground flex flex-wrap items-center gap-x-3 gap-y-1 mb-1.5">
 					{#if item.applicantFirstName}
 						<span>Applicant: <strong class="text-foreground">{item.applicantFirstName}</strong></span>
 					{/if}
@@ -292,13 +294,13 @@
 					{/if}
 				</div>
 				<p class="mobile-card__sub">{item.visaPackDetails || item.details}</p>
-				<div class="mobile-card__footer">
+				<div class="mobile-queue-card__footer">
 					{#if $isOperationalAdmin && operators.length > 0}
 						<div class="mobile-assign-row">
-							<span class="mobile-assign-label">Assign to:</span>
+							<label for="mobile-assign-{item.entityType}-{item.entityId}" class="mobile-assign-label">Assign to</label>
 							<select
-								class="assign-select"
-								style="flex: 1; max-width: none;"
+								id="mobile-assign-{item.entityType}-{item.entityId}"
+								class="assign-select mobile-assign-select"
 								disabled={assigningKey === `${item.entityType}_${item.entityId}`}
 								onchange={(e) => {
 									handleAdminAssign(item, e.currentTarget.value);
@@ -320,6 +322,7 @@
 						entityId={item.entityId}
 						refNo={item.refNo}
 						detailUrl={item.detailUrl}
+						fullWidth={true}
 						isLimitReached={!$isOperationalAdmin && checkLimit(item.entityType).isLimitReached}
 						limitText={checkLimit(item.entityType).limitText}
 						onSuccess={() => { loadWorkload(); loadOperators(); if (onClaimSuccess) onClaimSuccess(); }}
@@ -341,12 +344,12 @@
 		flex-wrap: wrap;
 		align-items: center;
 		justify-content: space-between;
-		gap: 1rem;
-		padding: 1rem 1.5rem;
-		background: #ffffff;
+		gap: 0.875rem;
+		padding: 1rem 1.25rem;
+		background: hsl(var(--card));
 		border: 1px solid hsl(var(--border));
 		border-radius: 0.875rem;
-		margin-bottom: 1.5rem;
+		margin-bottom: 1.25rem;
 		box-shadow: 0 2px 8px rgba(0, 0, 0, 0.04);
 	}
 
@@ -434,8 +437,8 @@
 
 	.empty-state {
 		text-align: center;
-		padding: 3.5rem 1.5rem;
-		background: #ffffff;
+		padding: 3rem 1.25rem;
+		background: hsl(var(--card));
 		border: 1px solid hsl(var(--border));
 		border-radius: 0.875rem;
 	}
@@ -522,12 +525,66 @@
 		align-items: center;
 		gap: 0.5rem;
 		width: 100%;
-		margin-bottom: 0.5rem;
+		min-width: 0;
 	}
 
 	.mobile-assign-label {
 		font-size: 0.75rem;
+		font-weight: 500;
 		color: hsl(var(--muted-foreground));
 		white-space: nowrap;
+		flex-shrink: 0;
+	}
+
+	.mobile-assign-select {
+		flex: 1;
+		min-width: 0;
+		max-width: none;
+		height: 2.375rem;
+		font-size: 0.8125rem;
+	}
+
+	.mobile-queue-card__header {
+		display: flex;
+		justify-content: space-between;
+		align-items: flex-start;
+		gap: 0.5rem;
+		flex-wrap: wrap;
+	}
+
+	.mobile-queue-card__id-group {
+		display: flex;
+		align-items: center;
+		gap: 0.45rem;
+		min-width: 0;
+		flex: 1;
+	}
+
+	.mobile-queue-card__footer {
+		display: flex;
+		flex-direction: column;
+		align-items: stretch;
+		gap: 0.625rem;
+		padding-top: 0.75rem;
+		margin-top: 0.25rem;
+		border-top: 1px solid hsl(var(--border) / 0.5);
+	}
+
+	@media (max-width: 639px) {
+		.admin-banner-actions {
+			width: 100%;
+		}
+		.admin-manage-btn {
+			width: 100%;
+			justify-content: center;
+		}
+		.capacity-title {
+			font-size: 0.9375rem;
+			align-items: flex-start;
+		}
+		.capacity-pill {
+			font-size: 0.8125rem;
+			padding: 0.35rem 0.75rem;
+		}
 	}
 </style>

@@ -19,6 +19,9 @@
 	import DealCancelModal from '$lib/features/deal-cancellations/components/DealCancelModal.svelte';
 	import CloseApplicationModal from '$lib/features/deal-cancellations/components/CloseApplicationModal.svelte';
 	import DealCancelPendingBanner from '$lib/features/deal-cancellations/components/DealCancelPendingBanner.svelte';
+	import { createPageViewTracker } from '$lib/features/view-history/api/view-history-api';
+
+	const trackHolidayView = createPageViewTracker('Holiday');
 
 
 
@@ -76,6 +79,12 @@
 			data = await apiFetch<HolidayPackageDetailResponse>(`/api/holiday-packages/${holidayId}`);
 			if (data) {
 				holidayAppId = data.holidayAppId ?? '';
+				trackHolidayView({
+					entityId: data.id,
+					documentNumber: data.documentNumber,
+					customerName: data.headName || data.passengerName || data.agent || null,
+					processingStatus: data.processingStatus
+				});
 			}
 			dealCancellation = await getEntityDealCancellation('Holiday', Number(holidayId)).catch(() => null);
 		} catch (err) {

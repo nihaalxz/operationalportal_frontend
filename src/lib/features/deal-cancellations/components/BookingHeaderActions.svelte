@@ -34,6 +34,8 @@
 			normStatus === 'documents_resubmitted' ||
 			normStatus === 'operator work complete' ||
 			normStatus === 'operator_work_complete' ||
+			normStatus === 'govt portal processing' ||
+			normStatus === 'govt_portal_processing' ||
 			normStatus === 'approved'
 	);
 	const isDealCancelPending = $derived((dealCancellation?.status || '').toLowerCase() === 'pending');

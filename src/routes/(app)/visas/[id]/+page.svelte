@@ -19,6 +19,9 @@
 	import BookingHeaderActions from '$lib/features/deal-cancellations/components/BookingHeaderActions.svelte';
 	import DealCancelModal from '$lib/features/deal-cancellations/components/DealCancelModal.svelte';
 	import DealCancelPendingBanner from '$lib/features/deal-cancellations/components/DealCancelPendingBanner.svelte';
+	import { createPageViewTracker } from '$lib/features/view-history/api/view-history-api';
+
+	const trackVisaView = createPageViewTracker('Visa');
 
 	let data = $state<VisaApplicationDetailResponse | null>(null);
 	let isLoading = $state(true);
@@ -113,6 +116,9 @@
 	// Operator Work Complete State
 	let isCompletingOperatorWork = $state(false);
 	let operatorWorkError = $state('');
+	let isSettingGovtPortalProcessing = $state(false);
+	let govtPortalProcessingError = $state('');
+	let nowMs = $state(Date.now());
 
 	// Form parameters
 	let govApplicationNo = $state('');
@@ -188,6 +194,12 @@
 			data = await apiFetch<VisaApplicationDetailResponse>(`/api/visas/${visaId}`);
 			if (data) {
 				govApplicationNo = data.applicants[0]?.govtFeeReference ?? '';
+				trackVisaView({
+					entityId: data.id,
+					documentNumber: data.documentNumber,
+					customerName: data.headName || data.agent || null,
+					processingStatus: data.processingStatus
+				});
 			}
 			try {
 				const salesDetails = await apiFetch<any>(`/api/internal/operations/visas/${visaId}`, {
@@ -243,6 +255,10 @@
 		if (!$isReceptionist) {
 			loadSuppliers();
 		}
+		const timer = setInterval(() => {
+			nowMs = Date.now();
+		}, 30000);
+		return () => clearInterval(timer);
 	});
 
 	// API workflow calls
@@ -470,6 +486,31 @@
 	const isStep1Done = $derived(data ? ['success', 'paid', 'verified'].includes(data.paymentStatus.toLowerCase()) : false);
 	const normProcStatus = $derived(data ? data.processingStatus.trim().toLowerCase().replace(/_/g, ' ') : '');
 	const isOperatorWorkComplete = $derived(normProcStatus === 'operator work complete');
+	const isGovtPortalProcessing = $derived(normProcStatus === 'govt portal processing');
+	const canReceptionistDecide = $derived(isOperatorWorkComplete || isGovtPortalProcessing);
+	const nextPortalCheckMs = $derived(
+		data?.nextPortalCheckAtUtc ? new Date(data.nextPortalCheckAtUtc).getTime() : null
+	);
+	const remainingPortalCheckMs = $derived(
+		nextPortalCheckMs !== null ? Math.max(0, nextPortalCheckMs - nowMs) : 0
+	);
+	const canShowGovtPortalProcessingBtn = $derived(
+		isOperatorWorkComplete ||
+			(isGovtPortalProcessing &&
+				(nextPortalCheckMs !== null
+					? remainingPortalCheckMs === 0
+					: (data?.canLogGovtPortalCheck ?? true)))
+	);
+
+	function formatRemainingCooldown(ms: number): string {
+		const totalMinutes = Math.ceil(ms / 60000);
+		if (totalMinutes <= 1) return 'less than a minute';
+		const hours = Math.floor(totalMinutes / 60);
+		const minutes = totalMinutes % 60;
+		if (hours > 0 && minutes > 0) return `${hours}h ${minutes}m`;
+		if (hours > 0) return `${hours}h`;
+		return `${minutes}m`;
+	}
 	const isRejectPending = $derived(normProcStatus === 'reject pending');
 	const hasApprovedInitialGovtFee = $derived(
 		(data?.govtFees ?? []).some(
@@ -485,6 +526,7 @@
 					'under review',
 					'processing',
 					'operator work complete',
+					'govt portal processing',
 					'reject pending',
 					'approved',
 					'rejected',
@@ -499,7 +541,7 @@
 	);
 	const isStep3Done = $derived(
 		data
-			? ['operator work complete', 'reject pending', 'approved', 'rejected', 'completed', 'closed', 'deal cancelled'].includes(normProcStatus)
+			? ['operator work complete', 'govt portal processing', 'reject pending', 'approved', 'rejected', 'completed', 'closed', 'deal cancelled'].includes(normProcStatus)
 			: false
 	);
 	const isStep3Active = $derived(data ? !isClosed && ['under review', 'processing'].includes(normProcStatus) : false);
@@ -517,8 +559,13 @@
 	const editPayableBalanceCredit = $derived.by(() => {
 		const currentPayable = data?.payableAmount ?? 0;
 		const newPayable = Number(editPayableAmountVal) || 0;
-		if (!isStep1Done) return 0;
 		return Math.max(0, currentPayable - newPayable);
+	});
+
+	const editPayableBalanceDebit = $derived.by(() => {
+		const currentPayable = data?.payableAmount ?? 0;
+		const newPayable = Number(editPayableAmountVal) || 0;
+		return Math.max(0, newPayable - currentPayable);
 	});
 
 	const recipientDisplayName = $derived.by(() => {
@@ -554,9 +601,17 @@
 		{
 			number: 4,
 			label: 'Visa Status',
-			subtitle: isStep4Done ? (isRejected ? 'Rejected' : 'Approved') : isRejectPending ? 'Reject Pending (Accounts)' : isOperatorWorkComplete ? 'Awaiting Receptionist' : 'Awaiting',
+			subtitle: isStep4Done
+				? (isRejected ? 'Rejected' : 'Approved')
+				: isRejectPending
+					? 'Reject Pending (Accounts)'
+					: isGovtPortalProcessing
+						? 'Govt Portal Processing'
+						: isOperatorWorkComplete
+							? 'Awaiting Receptionist'
+							: 'Awaiting',
 			isDone: isStep4Done,
-			isActive: !isClosed && (isOperatorWorkComplete || isRejectPending),
+			isActive: !isClosed && (canReceptionistDecide || isRejectPending),
 			isRejected: isRejected
 		}
 	]);
@@ -622,6 +677,24 @@
 			operatorWorkError = err.message || 'Failed to mark Operator Work Complete.';
 		} finally {
 			isCompletingOperatorWork = false;
+		}
+	}
+
+	async function submitGovtPortalProcessing() {
+		if (!canShowGovtPortalProcessingBtn || isSettingGovtPortalProcessing) return;
+		govtPortalProcessingError = '';
+		isSettingGovtPortalProcessing = true;
+		try {
+			await apiFetch(`/api/visas/${visaId}/govt-portal-processing`, {
+				method: 'POST'
+			});
+			nowMs = Date.now();
+			await load();
+		} catch (err: any) {
+			govtPortalProcessingError = err.message || 'Failed to update status to Govt Portal Processing.';
+			await load();
+		} finally {
+			isSettingGovtPortalProcessing = false;
 		}
 	}
 
@@ -764,20 +837,49 @@
 			<!-- WORKFLOW OPERATIONS CONTROL BANNER -->
 			<div class="bg-card border border-border rounded-xl p-5 sm:p-6 shadow-xs">
 				{#if $isReceptionist}
-					{#if isOperatorWorkComplete && !isClosed && !isDealCancelPending}
+					{#if canReceptionistDecide && !isClosed && !isDealCancelPending}
 						<div class="space-y-4">
 							<div class="flex flex-wrap justify-between items-center gap-2 border-b border-border pb-3">
 								<h3 class="text-xs font-bold text-foreground uppercase tracking-wider flex items-center gap-2">
 									<span class="w-2 h-2 rounded-full bg-processing animate-pulse"></span>
 									Receptionist Visa Decision
 								</h3>
-								{#if data.applicants[0]?.govtFeeReference}
-									<span class="text-xs font-mono bg-muted border border-border px-2.5 py-1 rounded-md font-semibold text-foreground">Gov ID: {data.applicants[0].govtFeeReference}</span>
-								{/if}
+								<div class="flex flex-wrap items-center gap-2">
+									{#if isGovtPortalProcessing}
+										<span class="px-2.5 py-1 rounded-md text-[11px] font-bold uppercase tracking-wider bg-processing/15 text-processing border border-processing/30">
+											Govt Portal Processing
+										</span>
+									{/if}
+									{#if data.applicants[0]?.govtFeeReference}
+										<span class="text-xs font-mono bg-muted border border-border px-2.5 py-1 rounded-md font-semibold text-foreground">Gov ID: {data.applicants[0].govtFeeReference}</span>
+									{/if}
+								</div>
 							</div>
 							<p class="text-xs text-muted-foreground leading-relaxed">
-								Operator work is complete and the initial government fee has been approved in Accounts Portal. Review the application details and either <strong>Approve Visa</strong> or <strong>Reject Visa</strong>.
+								{#if isGovtPortalProcessing}
+									{#if canShowGovtPortalProcessingBtn}
+										This application is in <strong>Govt Portal Processing</strong> and is due for a 2-hour check. Click <strong>Govt Portal Processing</strong> after checking the portal, or click <strong>Approve Visa</strong> / <strong>Reject Visa</strong>.
+									{:else}
+										This application is currently in <strong>Govt Portal Processing</strong>. Once a decision is received, click <strong>Approve Visa</strong> or <strong>Reject Visa</strong>.
+									{/if}
+								{:else}
+									Operator work is complete and the initial government fee has been approved in Accounts Portal. Review the application details and either mark <strong>Govt Portal Processing</strong>, <strong>Approve Visa</strong>, or <strong>Reject Visa</strong>.
+								{/if}
 							</p>
+							{#if isGovtPortalProcessing && data.lastPortalCheckedAtUtc}
+								<div class="flex flex-wrap items-center gap-2 rounded-lg border border-processing/25 bg-processing/10 px-3 py-2 text-[11px] text-foreground">
+									<span class="font-semibold">Last portal check:</span>
+									<span>{formatDateTime(data.lastPortalCheckedAtUtc)}{data.lastPortalCheckedByName ? ` by ${data.lastPortalCheckedByName}` : ''}</span>
+									{#if remainingPortalCheckMs > 0}
+										<span class="text-muted-foreground">· Next Govt Portal Processing check in <strong>{formatRemainingCooldown(remainingPortalCheckMs)}</strong></span>
+									{/if}
+								</div>
+							{/if}
+							{#if govtPortalProcessingError}
+								<div class="p-3 text-xs rounded-lg bg-destructive/10 text-destructive border border-destructive/20 font-medium" role="alert">
+									{govtPortalProcessingError}
+								</div>
+							{/if}
 							<div class="flex flex-wrap items-center gap-3">
 								<button class="inline-flex items-center gap-1.5 px-4 py-2.5 text-xs font-bold text-white bg-success hover:opacity-95 rounded-lg transition-all shadow-xs cursor-pointer" onclick={() => { actionError = ''; descNote = ''; showApproveModal = true; }}>
 									<svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
@@ -787,6 +889,17 @@
 									<svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M10 14l2-2m0 0l2-2m-2 2l-2-2m2 2l2 2m7-2a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
 									Reject Visa
 								</button>
+								{#if canShowGovtPortalProcessingBtn}
+									<button
+										type="button"
+										class="inline-flex items-center gap-1.5 px-4 py-2.5 text-xs font-bold text-white bg-processing hover:opacity-95 disabled:opacity-50 disabled:cursor-not-allowed rounded-lg transition-all shadow-xs cursor-pointer"
+										disabled={isSettingGovtPortalProcessing}
+										onclick={submitGovtPortalProcessing}
+									>
+										<svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
+										{isSettingGovtPortalProcessing ? 'Updating...' : 'Govt Portal Processing'}
+									</button>
+								{/if}
 							</div>
 						</div>
 					{:else}
@@ -904,13 +1017,19 @@
 							</button>
 						</div>
 					</div>
-				{:else if isOperatorWorkComplete}
+				{:else if isOperatorWorkComplete || isGovtPortalProcessing}
 					<!-- Handed off to Receptionist -->
 					<div class="flex flex-wrap items-center justify-between gap-3 p-4 bg-primary/5 border border-primary/20 rounded-xl">
 						<div class="space-y-1">
-							<p class="text-sm font-bold text-primary">Operator Work Complete</p>
+							<p class="text-sm font-bold text-primary">
+								{isGovtPortalProcessing ? 'Govt Portal Processing' : 'Operator Work Complete'}
+							</p>
 							<p class="text-xs text-muted-foreground">
-								Initial government fee is approved and this application is awaiting a Receptionist to <strong>Approve</strong> or <strong>Reject</strong> the visa. Subsequent payments will be handled in the Accounts Portal.
+								{#if isGovtPortalProcessing}
+									Application is currently marked <strong>Govt Portal Processing</strong> by the Receptionist and is awaiting final <strong>Approval</strong> or <strong>Rejection</strong>.{#if data.lastPortalCheckedAtUtc} Last portal check: {formatDateTime(data.lastPortalCheckedAtUtc)}{data.lastPortalCheckedByName ? ` (${data.lastPortalCheckedByName})` : ''}.{/if}
+								{:else}
+									Initial government fee is approved and this application is awaiting a Receptionist to <strong>Approve</strong> or <strong>Reject</strong> the visa. Subsequent payments will be handled in the Accounts Portal.
+								{/if}
 							</p>
 						</div>
 						{#if data.applicants[0]?.govtFeeReference}
@@ -1699,8 +1818,8 @@
 				<div class="p-3.5 bg-card border border-border rounded-xl space-y-2 text-xs">
 					<div class="flex items-center justify-between border-b border-border/60 pb-1.5">
 						<span class="text-[10px] font-bold text-muted-foreground uppercase tracking-wider">Financial Adjustment Preview</span>
-						<span class="text-[10px] px-2 py-0.5 rounded font-mono font-bold {editPayableBalanceCredit > 0 ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400' : 'bg-primary/10 text-primary'}">
-							{data?.clientType?.toLowerCase() === 'agent' ? 'Agent Wallet Credit' : 'Head Balance Credit'}
+						<span class="text-[10px] px-2 py-0.5 rounded font-mono font-bold {editPayableBalanceCredit > 0 ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400' : editPayableBalanceDebit > 0 ? 'bg-amber-500/10 text-amber-600 dark:text-amber-400' : 'bg-primary/10 text-primary'}">
+							{editPayableBalanceDebit > 0 ? 'Ledger Debit Adjustment' : editPayableBalanceCredit > 0 ? 'Ledger Credit Adjustment' : 'Ledger Adjustment'}
 						</span>
 					</div>
 					<div class="space-y-1.5 text-muted-foreground font-medium">
@@ -1716,21 +1835,21 @@
 							<span>New Payable Amount:</span>
 							<span class="font-bold text-foreground font-mono">{formatAmount(editPayableAmountVal)}</span>
 						</div>
-						{#if isStep1Done && editPayableBalanceCredit > 0}
+						{#if editPayableBalanceCredit > 0}
 							<div class="border-t border-border/80 pt-1.5 flex justify-between font-bold text-sm text-emerald-600 dark:text-emerald-400">
-								<span>Balance Credit to {data?.clientType?.toLowerCase() === 'agent' ? 'Agent' : 'Head'}:</span>
+								<span>Ledger Credit Adjustment:</span>
 								<span class="font-mono">+{formatAmount(editPayableBalanceCredit)}</span>
 							</div>
 							<p class="text-[10px] text-muted-foreground mt-1 leading-relaxed">
-								Payment is already verified. Reducing the payable amount will automatically credit <strong class="text-emerald-600 dark:text-emerald-400 font-mono">+{formatAmount(editPayableBalanceCredit)}</strong> back to {recipientDisplayName}'s balance.
+								A credit adjustment row of <strong class="text-emerald-600 dark:text-emerald-400 font-mono">+{formatAmount(editPayableBalanceCredit)}</strong> will be posted to {recipientDisplayName}'s ledger{#if isStep1Done || data?.applicants?.[0]?.paymentMethod === 'credit' || data?.applicants?.[0]?.paymentMethod === 'wallet'} and credited to their account balance/receivable{/if}.
 							</p>
-						{:else if !isStep1Done}
-							<div class="border-t border-border/80 pt-1.5 flex justify-between font-medium text-xs text-muted-foreground">
-								<span>Payment Status:</span>
-								<span class="font-bold uppercase text-amber-600 dark:text-amber-400">{data?.paymentStatus ?? 'Pending'}</span>
+						{:else if editPayableBalanceDebit > 0}
+							<div class="border-t border-border/80 pt-1.5 flex justify-between font-bold text-sm text-amber-600 dark:text-amber-400">
+								<span>Ledger Debit Adjustment:</span>
+								<span class="font-mono">-{formatAmount(editPayableBalanceDebit)}</span>
 							</div>
-							<p class="text-[10px] text-muted-foreground mt-0.5 leading-relaxed">
-								Payment is not yet verified. Updating payable amount adjusts invoice total without immediate wallet credit.
+							<p class="text-[10px] text-muted-foreground mt-1 leading-relaxed">
+								A debit adjustment row of <strong class="text-amber-600 dark:text-amber-400 font-mono">-{formatAmount(editPayableBalanceDebit)}</strong> will be posted to {recipientDisplayName}'s ledger{#if isStep1Done || data?.applicants?.[0]?.paymentMethod === 'credit' || data?.applicants?.[0]?.paymentMethod === 'wallet'} and charged to their account balance/receivable{/if}.
 							</p>
 						{:else}
 							<div class="border-t border-border/80 pt-1.5 flex justify-between font-bold text-xs text-muted-foreground">

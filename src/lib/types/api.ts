@@ -198,6 +198,10 @@ export interface VisaApplicationDetailResponse {
   rejectionFee: number;
   createdAt: string | null;
   updatedAt: string | null;
+  lastPortalCheckedAtUtc?: string | null;
+  lastPortalCheckedByName?: string | null;
+  nextPortalCheckAtUtc?: string | null;
+  canLogGovtPortalCheck?: boolean;
   isDealClosed?: boolean;
   operationClosed?: boolean;
   operation_closed?: boolean;
@@ -312,6 +316,10 @@ export interface HolidayPackageDetailResponse {
   processingStatus: string;
   createdAt: string | null;
   updatedAt: string | null;
+  lastPortalCheckedAtUtc?: string | null;
+  lastPortalCheckedByName?: string | null;
+  nextPortalCheckAtUtc?: string | null;
+  canLogGovtPortalCheck?: boolean;
   isDealClosed?: boolean;
   operationClosed?: boolean;
   operation_closed?: boolean;
@@ -364,4 +372,91 @@ export interface DealCancellationListResponse {
   page: number;
   pageSize: number;
   summary: DealCancellationSummaryCounts;
+}
+
+// Application View History
+export type ViewHistoryServiceType = 'Visa' | 'VFS' | 'Holiday';
+
+export interface TrackApplicationViewRequest {
+  serviceType: ViewHistoryServiceType;
+  entityId: number;
+  documentNumber?: string | null;
+  customerName?: string | null;
+  processingStatus?: string | null;
+}
+
+export interface TrackApplicationViewResponse {
+  recorded: boolean;
+  summaryId?: number | null;
+  visitCount: number;
+  lastViewedAtUtc?: string | null;
+}
+
+export interface ViewHistorySummaryItem {
+  summaryId: number;
+  serviceType: ViewHistoryServiceType | string;
+  entityId: number;
+  documentNumber?: string | null;
+  customerName?: string | null;
+  lastProcessingStatus?: string | null;
+  viewerUserId: number;
+  viewerName: string;
+  viewerRole: string;
+  visitCount: number;
+  firstViewedAtUtc: string;
+  lastViewedAtUtc: string;
+  portalCheckCount?: number;
+  lastPortalCheckedAtUtc?: string | null;
+}
+
+export interface ViewHistoryEventItem {
+  id: number;
+  summaryId: number;
+  serviceType: ViewHistoryServiceType | string;
+  entityId: number;
+  documentNumber?: string | null;
+  customerName?: string | null;
+  viewerUserId: number;
+  viewerName: string;
+  viewerRole: string;
+  processingStatusAtView?: string | null;
+  viewedAtUtc: string;
+  eventType?: string;
+}
+
+export interface ViewHistoryViewerOption {
+  userId: number;
+  name: string;
+  role: string;
+}
+
+export interface ViewHistoryMetrics {
+  totalVisits: number;
+  uniqueApplicationsCount: number;
+  operatorVisitsCount: number;
+  receptionistVisitsCount: number;
+  activeViewersCount: number;
+}
+
+export interface ViewHistorySummaryListResponse {
+  items: ViewHistorySummaryItem[];
+  totalCount: number;
+  page: number;
+  pageSize: number;
+  metrics: ViewHistoryMetrics;
+  viewers: ViewHistoryViewerOption[];
+}
+
+export interface ViewHistoryEventsListResponse {
+  items: ViewHistoryEventItem[];
+  totalCount: number;
+  page: number;
+  pageSize: number;
+  metrics: ViewHistoryMetrics;
+  viewers: ViewHistoryViewerOption[];
+}
+
+export interface ViewHistoryDetailEventsResponse {
+  summary: ViewHistorySummaryItem;
+  events: ViewHistoryEventItem[];
 }

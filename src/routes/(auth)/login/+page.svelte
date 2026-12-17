@@ -204,7 +204,7 @@
 		justify-content: center;
 		background: hsl(240 15% 96%);
 		padding: 1.5rem;
-		font-family: 'Inter', ui-sans-serif, system-ui, sans-serif;
+		font-family: 'IBM Plex Sans', ui-sans-serif, system-ui, sans-serif;
 	}
 
 	/* Card - Larger and squarer */

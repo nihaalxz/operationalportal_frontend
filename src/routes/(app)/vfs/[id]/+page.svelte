@@ -19,6 +19,9 @@
 	import DealCancelModal from '$lib/features/deal-cancellations/components/DealCancelModal.svelte';
 	import CloseApplicationModal from '$lib/features/deal-cancellations/components/CloseApplicationModal.svelte';
 	import DealCancelPendingBanner from '$lib/features/deal-cancellations/components/DealCancelPendingBanner.svelte';
+	import { createPageViewTracker } from '$lib/features/view-history/api/view-history-api';
+
+	const trackVfsView = createPageViewTracker('VFS');
 
 
 	let data = $state<VfsAppointmentDetailResponse | null>(null);
@@ -113,6 +116,12 @@
 				appointmentDate = data.appointmentDate ? data.appointmentDate.split('T')[0] : '';
 				appointmentTime = data.appointmentTime ? data.appointmentTime.substring(0, 5) : '';
 				scheduleDescription = data.vfsReceipt ?? ''; // VfsReceipt matches schedule notes in DB config
+				trackVfsView({
+					entityId: data.id,
+					documentNumber: data.documentNumber,
+					customerName: data.headName || data.name || data.agent || null,
+					processingStatus: data.processingStatus
+				});
 			}
 			dealCancellation = await getEntityDealCancellation('VFS', Number(vfsId)).catch(() => null);
 		} catch (err) {

@@ -146,12 +146,14 @@
 	.tabs-bar {
 		display: flex;
 		align-items: center;
-		gap: 0.375rem;
+		gap: 0.25rem;
 		background: hsl(var(--muted) / 0.5);
 		padding: 0.25rem;
 		border-radius: 0.625rem;
 		border: 1px solid hsl(var(--border));
 		width: fit-content;
+		max-width: 100%;
+		overflow-x: auto;
 	}
 
 	.tab-btn {
@@ -165,6 +167,7 @@
 		cursor: pointer;
 		transition: all 0.15s ease;
 		font-family: inherit;
+		white-space: nowrap;
 	}
 
 	.tab-btn:hover {
@@ -172,7 +175,7 @@
 	}
 
 	.tab-btn--active {
-		background: #ffffff;
+		background: hsl(var(--card));
 		color: hsl(var(--foreground));
 		box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
 	}
@@ -180,14 +183,14 @@
 	.search-sort-bar {
 		display: flex;
 		align-items: center;
-		gap: 0.75rem;
+		gap: 0.625rem;
 		flex-wrap: wrap;
 	}
 
 	.search-box {
 		position: relative;
-		flex: 1;
-		min-width: 240px;
+		flex: 1 1 240px;
+		min-width: 0;
 	}
 
 	.search-icon {
@@ -204,7 +207,7 @@
 		padding: 0.5rem 0.75rem 0.5rem 2.25rem;
 		border-radius: 0.5rem;
 		border: 1px solid hsl(var(--border));
-		background: #ffffff;
+		background: hsl(var(--card));
 		font-size: 0.875rem;
 		color: hsl(var(--foreground));
 		outline: none;
@@ -221,12 +224,31 @@
 		padding: 0.5rem 0.75rem;
 		border-radius: 0.5rem;
 		border: 1px solid hsl(var(--border));
-		background: #ffffff;
+		background: hsl(var(--card));
 		font-size: 0.8125rem;
 		font-weight: 600;
 		color: hsl(var(--foreground));
 		outline: none;
 		cursor: pointer;
 		font-family: inherit;
+	}
+
+	@media (max-width: 639px) {
+		.tabs-bar {
+			width: 100%;
+		}
+		.tab-btn {
+			flex: 1;
+			text-align: center;
+			padding: 0.45rem 0.5rem;
+			font-size: 0.75rem;
+		}
+		.search-box {
+			flex: 1 1 100%;
+		}
+		.sort-select {
+			flex: 1 1 calc(50% - 0.375rem);
+			min-width: 0;
+		}
 	}
 </style>

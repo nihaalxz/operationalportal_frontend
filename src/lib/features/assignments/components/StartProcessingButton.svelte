@@ -12,6 +12,7 @@
 		disabled = false,
 		isLimitReached = false,
 		limitText = '',
+		fullWidth = false,
 		onSuccess,
 		onError
 	}: {
@@ -22,6 +23,7 @@
 		disabled?: boolean;
 		isLimitReached?: boolean;
 		limitText?: string;
+		fullWidth?: boolean;
 		onSuccess?: () => void;
 		onError?: (msg: string) => void;
 	} = $props();
@@ -69,6 +71,7 @@
 	type="button"
 	class="btn-start-processing"
 	class:btn-start-processing--limit={isLimitReached}
+	class:btn-start-processing--full={fullWidth}
 	disabled={isClaiming || disabled || isLimitReached}
 	onclick={handleClick}
 	title={isLimitReached ? `Workload limit reached (${limitText || '3/3'}). Complete an active item first.` : 'Start processing this application'}
@@ -107,6 +110,11 @@
 		background: hsl(var(--success, 142 76% 36%));
 		color: hsl(var(--success-foreground, 0 0% 100%));
 		box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
+	}
+	.btn-start-processing--full {
+		width: 100%;
+		min-height: 2.5rem;
+		padding: 0.55rem 0.85rem;
 	}
 	.btn-start-processing:hover:not(:disabled) {
 		opacity: 0.92;

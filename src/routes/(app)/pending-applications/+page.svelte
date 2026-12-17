@@ -163,7 +163,7 @@
 </svelte:head>
 
 <div class="pending-page">
-	<div class="page-header">
+	<div class="page-header flex flex-col sm:flex-row sm:items-center justify-between gap-3">
 		<div>
 			<div class="header-badge">
 				<span class="live-pulse"></span>
@@ -176,7 +176,7 @@
 		</div>
 
 		<button
-			class="btn btn--outline btn--sm"
+			class="btn btn--outline btn--sm w-full sm:w-auto shrink-0"
 			onclick={() => loadQueue(true)}
 			disabled={isLoading || isRefreshing}
 		>

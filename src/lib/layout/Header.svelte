@@ -57,7 +57,7 @@
 </script>
 
 <header
-	class="flex items-center justify-between px-6 border-b border-border bg-card sticky top-0 z-40 select-none"
+	class="flex items-center justify-between px-3.5 sm:px-6 border-b border-border bg-card sticky top-0 z-40 select-none"
 	style="padding-top: env(safe-area-inset-top, 0px); height: calc(4rem + env(safe-area-inset-top, 0px));"
 >
 	<div class="flex items-center gap-4">
@@ -97,7 +97,7 @@
 		</div>
 	</div>
 
-	<div class="flex items-center gap-3 font-sans">
+	<div class="flex items-center gap-1.5 sm:gap-3 font-sans">
 		<!-- Role Pill in Desktop Header -->
 		{#if $isOperationalAdmin}
 			<span class="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-[#be123c]/10 text-[#be123c] dark:bg-rose-500/20 dark:text-rose-300 border border-[#be123c]/20">
