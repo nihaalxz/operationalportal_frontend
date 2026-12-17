@@ -6,7 +6,7 @@
 	<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="mr-1.5">
 		<polyline points="9 18 15 12 9 6"/>
 	</svg>
-	<span>Continue Processing</span>
+	<span>View</span>
 </a>
 
 <style>
