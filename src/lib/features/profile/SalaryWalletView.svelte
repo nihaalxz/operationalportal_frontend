@@ -2,6 +2,7 @@
 	import { formatAmount, formatDate, formatDateTime } from '$lib/utils';
 	import { Button } from '$lib/components/ui/button';
 	import { Input } from '$lib/components/ui/input';
+	import KpiCard from '$lib/components/KpiCard.svelte';
 	import type { StaffSalaryWalletResponse } from '$lib/features/profile/api';
 
 	import Wallet from '@lucide/svelte/icons/wallet';
@@ -215,40 +216,36 @@
 		{/if}
 
 		<!-- KPI Cards -->
-		<div class="grid grid-cols-1 md:grid-cols-2 gap-5">
-			<div class="bg-card border border-border rounded-xl p-5 shadow-xs space-y-3">
-				<div class="flex items-center justify-between gap-2">
-					<span class="text-xs font-medium uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
-						<Wallet class="h-4 w-4 text-primary" />
-						<span>Salary Wallet Balance</span>
-					</span>
-				</div>
-				<div class="text-2xl font-bold font-mono tabular-nums {walletMeta.amountClass}">
-					{formatMirroredWalletMoney(profile.wallet, profile.currency)}
-				</div>
-			</div>
+		<div class="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-5">
+			<KpiCard
+				variant="light"
+				tone="indigo"
+				title="Salary Wallet Balance"
+				subtitle="Current mirrored balance"
+				value={formatMirroredWalletMoney(profile.wallet, profile.currency)}
+				valueClass="font-mono {walletMeta.amountClass}"
+			>
+				{#snippet icon()}
+					<Wallet class="h-5 w-5" />
+				{/snippet}
+			</KpiCard>
 
-			<div class="bg-card border border-border rounded-xl p-5 shadow-xs space-y-2.5">
-				<div class="flex items-center justify-between gap-2">
-					<span class="text-xs font-medium uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
-						<DollarSign class="h-4 w-4 text-emerald-500" />
-						<span>Monthly Package</span>
-					</span>
-					{#if profile.employeeCode}
-						<span class="text-[11px] font-mono px-2 py-0.5 rounded bg-muted text-muted-foreground">
-							{profile.employeeCode}
-						</span>
-					{/if}
-				</div>
-				<div class="flex items-baseline justify-between text-xs">
-					<span class="text-muted-foreground">Basic Salary</span>
-					<span class="text-lg font-bold font-mono text-foreground">{formatCurrencyValue(profile.basicSalary, profile.currency)}</span>
-				</div>
-				<div class="pt-2 border-t border-border/60 flex items-center justify-between text-[11px] text-muted-foreground">
-					<span>{profile.designation || 'Operational Staff'}</span>
-					<span>Effective {formatDate(profile.effectiveFrom, '—')}</span>
-				</div>
-			</div>
+			<KpiCard
+				variant="light"
+				tone="emerald"
+				title="Monthly Package"
+				subtitle={profile.designation || 'Operational Staff'}
+				value={formatCurrencyValue(profile.basicSalary, profile.currency)}
+				badge={profile.employeeCode || undefined}
+				valueClass="font-mono"
+			>
+				{#snippet icon()}
+					<DollarSign class="h-5 w-5" />
+				{/snippet}
+				{#snippet footer()}
+					<span>Basic Salary · Effective {formatDate(profile.effectiveFrom, '—')}</span>
+				{/snippet}
+			</KpiCard>
 		</div>
 
 		<!-- Salary Statement Table -->

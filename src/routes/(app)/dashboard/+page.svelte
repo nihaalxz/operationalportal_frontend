@@ -7,6 +7,7 @@
 	import { refreshPendingCount, getPendingCounts } from '$lib/features/assignments/stores/assignment-store.svelte';
 	import { fetchOperatorsOverview } from '$lib/features/assignments/api/assignments-api';
 	import { Button } from '$lib/components/ui/button';
+	import KpiCard from '$lib/components/KpiCard.svelte';
 	import { cn } from '$lib/utils';
 
 	import RefreshCw from '@lucide/svelte/icons/refresh-cw';
@@ -135,7 +136,10 @@
 				pendingCountHover: 'group-hover:text-amber-600',
 				activeTileHover: 'hover:bg-sky-500/5 hover:border-sky-500/30',
 				activeBadge: 'bg-sky-500/15 text-sky-700 dark:text-sky-300 border-sky-500/20',
-				activeCountHover: 'group-hover:text-sky-600'
+				activeCountHover: 'group-hover:text-sky-600',
+				cardGlow: 'from-sky-500/10 via-sky-400/5 to-transparent',
+				pendingWave: '#f59e0b',
+				activeWave: '#0284c7'
 			});
 		}
 
@@ -157,7 +161,10 @@
 				pendingCountHover: 'group-hover:text-amber-600',
 				activeTileHover: 'hover:bg-amber-500/5 hover:border-amber-500/30',
 				activeBadge: 'bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/20',
-				activeCountHover: 'group-hover:text-amber-600'
+				activeCountHover: 'group-hover:text-amber-600',
+				cardGlow: 'from-amber-500/10 via-orange-400/5 to-transparent',
+				pendingWave: '#f59e0b',
+				activeWave: '#d97706'
 			});
 		}
 
@@ -179,7 +186,10 @@
 				pendingCountHover: 'group-hover:text-emerald-600',
 				activeTileHover: 'hover:bg-emerald-500/5 hover:border-emerald-500/30',
 				activeBadge: 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/20',
-				activeCountHover: 'group-hover:text-emerald-600'
+				activeCountHover: 'group-hover:text-emerald-600',
+				cardGlow: 'from-emerald-500/10 via-teal-400/5 to-transparent',
+				pendingWave: '#10b981',
+				activeWave: '#059669'
 			});
 		}
 
@@ -272,73 +282,59 @@
 		<!-- Top 3 KPI Metrics Grid -->
 		<div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5 sm:gap-6">
 			<!-- Pending Inbox Queue -->
-			<a
+			<KpiCard
+				variant="gradient"
+				tone="indigo"
+				title="Pending Inbox"
+				subtitle="Unassigned applications"
+				value={heroPendingCount}
+				badge={heroPendingCount > 0 ? 'Needs action' : 'All clear'}
 				href="/pending-applications"
-				class="bg-card border border-border hover:border-amber-500/50 rounded-2xl p-4 sm:p-7 shadow-xs transition-all hover:shadow-md flex flex-col justify-between group relative overflow-hidden sm:min-h-[210px]"
+				ctaLabel="Claim Applications"
+				decorativeMotif="wave"
 			>
-				<div class="flex items-center justify-between gap-2">
-					<span class="text-xs font-bold text-muted-foreground uppercase tracking-wider">Pending Inbox</span>
-					<div class="p-2 sm:p-2.5 bg-amber-500/10 text-amber-600 dark:text-amber-400 rounded-xl group-hover:scale-105 transition-transform">
-						<Inbox class="h-4.5 w-4.5 sm:h-5 sm:w-5" />
-					</div>
-				</div>
-				<div class="my-2.5 sm:my-4">
-					<div class="text-3xl sm:text-4xl font-extrabold font-mono tracking-tight text-foreground">{heroPendingCount}</div>
-					<p class="text-xs sm:text-sm text-muted-foreground mt-1 sm:mt-1.5">Unassigned applications in queue</p>
-				</div>
-				<div class="pt-3 sm:pt-4 border-t border-border/50 flex items-center justify-between text-xs sm:text-sm font-semibold text-amber-600 dark:text-amber-400">
-					<span>Claim Applications</span>
-					<ArrowRight class="h-4 w-4 group-hover:translate-x-1 transition-transform" />
-				</div>
-			</a>
+				{#snippet icon()}
+					<Inbox class="h-5 w-5" />
+				{/snippet}
+				{#snippet badgeIcon()}
+					<Clock class="h-3 w-3" />
+				{/snippet}
+			</KpiCard>
 
 			<!-- Active Workload -->
-			<a
+			<KpiCard
+				variant="gradient"
+				tone="sky"
+				title={$isOperationalAdmin ? 'Active In-Flight' : 'Active Workload'}
+				subtitle={$isOperationalAdmin ? 'Ongoing operations' : 'Applications under review'}
+				value={heroActiveWorkload}
+				badge={heroActiveWorkload > 0 ? 'In progress' : 'Idle'}
 				href={$isOperationalAdmin ? '/operators' : '/active-applications'}
-				class="bg-card border border-border hover:border-sky-500/50 rounded-2xl p-4 sm:p-7 shadow-xs transition-all hover:shadow-md flex flex-col justify-between group relative overflow-hidden sm:min-h-[210px]"
+				ctaLabel={$isOperationalAdmin ? 'View Operators & Tasks' : 'My Active Tasks'}
+				decorativeMotif="document"
 			>
-				<div class="flex items-center justify-between gap-2">
-					<span class="text-xs font-bold text-muted-foreground uppercase tracking-wider">
-						{$isOperationalAdmin ? 'Active In-Flight' : 'Active Workload'}
-					</span>
-					<div class="p-2 sm:p-2.5 bg-sky-500/10 text-sky-600 dark:text-sky-400 rounded-xl group-hover:scale-105 transition-transform">
-						<Clock class="h-4.5 w-4.5 sm:h-5 sm:w-5" />
-					</div>
-				</div>
-				<div class="my-2.5 sm:my-4">
-					<div class="text-3xl sm:text-4xl font-extrabold font-mono tracking-tight text-foreground">{heroActiveWorkload}</div>
-					<p class="text-xs sm:text-sm text-muted-foreground mt-1 sm:mt-1.5">
-						{$isOperationalAdmin ? 'Total tasks in-flight company-wide' : 'Applications under review'}
-					</p>
-				</div>
-				<div class="pt-3 sm:pt-4 border-t border-border/50 flex items-center justify-between text-xs sm:text-sm font-semibold text-sky-600 dark:text-sky-400">
-					<span>{$isOperationalAdmin ? 'View Operators & Tasks' : 'My Active Tasks'}</span>
-					<ArrowRight class="h-4 w-4 group-hover:translate-x-1 transition-transform" />
-				</div>
-			</a>
+				{#snippet icon()}
+					<FileText class="h-5 w-5" />
+				{/snippet}
+			</KpiCard>
 
 			<!-- Completed Today -->
-			<a
+			<KpiCard
+				variant="gradient"
+				tone="emerald"
+				title="Completed Today"
+				subtitle={$isOperationalAdmin ? 'Finished operations' : 'Operations finished today'}
+				value={completedToday}
+				badge={completedToday > 0 ? 'Finished today' : 'No completions yet'}
 				href="/completed-applications?filter=today"
-				class="bg-card border border-border hover:border-emerald-500/50 rounded-2xl p-4 sm:p-7 shadow-xs transition-all hover:shadow-md flex flex-col justify-between group relative overflow-hidden sm:col-span-2 lg:col-span-1 sm:min-h-[210px]"
+				ctaLabel="View Today's Log"
+				decorativeMotif="check"
+				class="sm:col-span-2 lg:col-span-1"
 			>
-				<div class="flex items-center justify-between gap-2">
-					<span class="text-xs font-bold text-muted-foreground uppercase tracking-wider">Completed Today</span>
-					<div class="p-2 sm:p-2.5 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 rounded-xl group-hover:scale-105 transition-transform">
-						<CircleCheck class="h-4.5 w-4.5 sm:h-5 sm:w-5" />
-					</div>
-				</div>
-				<div class="my-2.5 sm:my-4">
-					<div class="text-3xl sm:text-4xl font-extrabold font-mono tracking-tight text-foreground">{completedToday}</div>
-					<p class="text-xs sm:text-sm text-muted-foreground mt-1 sm:mt-1.5">
-						{$isOperationalAdmin ? 'Operations finished today (all operators)' : 'Operations finished today'}
-					</p>
-				</div>
-				<div class="pt-3 sm:pt-4 border-t border-border/50 flex items-center justify-between text-xs sm:text-sm font-semibold text-emerald-600 dark:text-emerald-400">
-					<span>View Today's Log</span>
-					<ArrowRight class="h-4 w-4 group-hover:translate-x-1 transition-transform" />
-				</div>
-			</a>
+				{#snippet icon()}
+					<CircleCheck class="h-5 w-5" />
+				{/snippet}
+			</KpiCard>
 		</div>
 
 		{#if $isOperationalAdmin}
@@ -400,10 +396,14 @@
 			<div class="grid grid-cols-1 md:grid-cols-3 gap-4 sm:gap-6">
 				{#each serviceCards as card (card.viewAllHref)}
 					{@const CardIcon = card.icon}
-					<div class={cn('bg-card border border-border rounded-2xl shadow-xs overflow-hidden flex flex-col justify-between transition-all sm:min-h-[260px]', card.cardHoverBorder)}>
-						<div class="p-4 sm:p-5 border-b border-border/50 flex items-center justify-between gap-2.5">
+					<div class={cn('relative bg-card border border-border/80 rounded-2xl shadow-xs hover:shadow-md overflow-hidden flex flex-col justify-between transition-all sm:min-h-[260px]', card.cardHoverBorder)}>
+						<div
+							class={cn('pointer-events-none select-none absolute -right-10 -top-10 h-32 w-32 rounded-full bg-radial', card.cardGlow)}
+							aria-hidden="true"
+						></div>
+						<div class="relative z-10 p-4 sm:p-5 border-b border-border/50 flex items-center justify-between gap-2.5">
 							<div class="flex items-center gap-2.5 sm:gap-3 min-w-0">
-								<div class={cn('p-2 sm:p-2.5 rounded-xl shrink-0', card.iconWrapClass)}>
+								<div class={cn('p-2 sm:p-2.5 rounded-xl shrink-0 border border-current/10', card.iconWrapClass)}>
 									<CardIcon class="h-4.5 w-4.5 sm:h-5 sm:w-5" />
 								</div>
 								<div class="min-w-0">
@@ -421,20 +421,39 @@
 							</a>
 						</div>
 
-						<div class="p-4 sm:p-5 grid grid-cols-2 gap-3 sm:gap-4">
+						<div class="relative z-10 p-4 sm:p-5 grid grid-cols-2 gap-3 sm:gap-4">
 							<a
 								href={card.pendingHref}
-								class={cn('bg-muted/40 border border-border/70 rounded-xl p-3.5 sm:p-5 flex flex-col justify-between transition-all group cursor-pointer min-h-[118px] sm:min-h-[140px]', card.pendingTileHover)}
+								class={cn('relative overflow-hidden bg-background/60 border border-border/80 rounded-xl p-3.5 sm:p-4 flex flex-col justify-between transition-all group cursor-pointer min-h-[122px] sm:min-h-[144px] shadow-2xs hover:shadow-sm', card.pendingTileHover)}
 							>
-								<div class="flex items-center justify-between gap-1.5">
+								<svg
+									viewBox="0 0 140 56"
+									preserveAspectRatio="none"
+									class="pointer-events-none select-none absolute right-0 bottom-0 h-12 w-28 opacity-75"
+									aria-hidden="true"
+								>
+									<path
+										d="M8,56 C35,44 58,20 88,30 C112,38 126,16 140,12 L140,56 Z"
+										fill={card.pendingWave}
+										fill-opacity="0.14"
+									/>
+									<path
+										d="M28,56 C55,44 76,30 102,36 C118,40 128,24 140,18"
+										fill="none"
+										stroke={card.pendingWave}
+										stroke-opacity="0.35"
+										stroke-width="1.5"
+									/>
+								</svg>
+								<div class="relative z-10 flex items-center justify-between gap-1.5">
 									<span class={cn('px-2 py-0.5 sm:px-2.5 sm:py-1 rounded-md text-[11px] sm:text-xs font-bold border', card.pendingBadge)}>
 										Pending
 									</span>
-									<span class={cn('font-mono text-2xl sm:text-3xl font-extrabold text-foreground transition-colors', card.pendingCountHover)}>
+									<span class={cn('font-mono text-2xl sm:text-3xl font-extrabold text-foreground transition-colors tabular-nums', card.pendingCountHover)}>
 										{card.pendingCount}
 									</span>
 								</div>
-								<div class="mt-3 sm:mt-4">
+								<div class="relative z-10 mt-3 sm:mt-4">
 									<p class="text-xs sm:text-sm font-semibold text-foreground">Awaiting Claim</p>
 									<span class={cn('text-[11px] sm:text-xs text-muted-foreground transition-colors flex items-center gap-1 mt-0.5 sm:mt-1 font-medium', card.pendingCountHover)}>
 										Claim queue &rarr;
@@ -444,17 +463,36 @@
 
 							<a
 								href={card.viewAllHref}
-								class={cn('bg-muted/40 border border-border/70 rounded-xl p-3.5 sm:p-5 flex flex-col justify-between transition-all group cursor-pointer min-h-[118px] sm:min-h-[140px]', card.activeTileHover)}
+								class={cn('relative overflow-hidden bg-background/60 border border-border/80 rounded-xl p-3.5 sm:p-4 flex flex-col justify-between transition-all group cursor-pointer min-h-[122px] sm:min-h-[144px] shadow-2xs hover:shadow-sm', card.activeTileHover)}
 							>
-								<div class="flex items-center justify-between gap-1.5">
+								<svg
+									viewBox="0 0 140 56"
+									preserveAspectRatio="none"
+									class="pointer-events-none select-none absolute right-0 bottom-0 h-12 w-28 opacity-75"
+									aria-hidden="true"
+								>
+									<path
+										d="M8,56 C35,44 58,20 88,30 C112,38 126,16 140,12 L140,56 Z"
+										fill={card.activeWave}
+										fill-opacity="0.14"
+									/>
+									<path
+										d="M28,56 C55,44 76,30 102,36 C118,40 128,24 140,18"
+										fill="none"
+										stroke={card.activeWave}
+										stroke-opacity="0.35"
+										stroke-width="1.5"
+									/>
+								</svg>
+								<div class="relative z-10 flex items-center justify-between gap-1.5">
 									<span class={cn('px-2 py-0.5 sm:px-2.5 sm:py-1 rounded-md text-[11px] sm:text-xs font-bold border', card.activeBadge)}>
 										Workload
 									</span>
-									<span class={cn('font-mono text-2xl sm:text-3xl font-extrabold text-foreground transition-colors', card.activeCountHover)}>
+									<span class={cn('font-mono text-2xl sm:text-3xl font-extrabold text-foreground transition-colors tabular-nums', card.activeCountHover)}>
 										{card.activeCount}
 									</span>
 								</div>
-								<div class="mt-3 sm:mt-4">
+								<div class="relative z-10 mt-3 sm:mt-4">
 									<p class="text-xs sm:text-sm font-semibold text-foreground">My Active Tasks</p>
 									<span class={cn('text-[11px] sm:text-xs text-muted-foreground transition-colors flex items-center gap-1 mt-0.5 sm:mt-1 font-medium', card.activeCountHover)}>
 										Manage tasks &rarr;

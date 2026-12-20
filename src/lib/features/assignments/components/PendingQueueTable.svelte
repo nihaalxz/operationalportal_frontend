@@ -112,7 +112,7 @@
 			<div>
 				<span>Operational Admin Control</span>
 				<span class="block text-xs font-normal text-muted-foreground mt-0.5">
-					You can claim pending tasks directly or assign them to specific operators below.
+					Assign pending tasks to specific operators below.
 				</span>
 			</div>
 		</div>
@@ -241,16 +241,18 @@
 										{/each}
 									</select>
 								{/if}
-								<StartProcessingButton
-									entityType={item.entityType}
-									entityId={item.entityId}
-									refNo={item.refNo}
-									detailUrl={item.detailUrl}
-									isLimitReached={!$isOperationalAdmin && checkLimit(item.entityType).isLimitReached}
-									limitText={checkLimit(item.entityType).limitText}
-									onSuccess={() => { loadWorkload(); loadOperators(); if (onClaimSuccess) onClaimSuccess(); }}
-									onError={onClaimError}
-								/>
+								{#if !$isOperationalAdmin}
+									<StartProcessingButton
+										entityType={item.entityType}
+										entityId={item.entityId}
+										refNo={item.refNo}
+										detailUrl={item.detailUrl}
+										isLimitReached={checkLimit(item.entityType).isLimitReached}
+										limitText={checkLimit(item.entityType).limitText}
+										onSuccess={() => { loadWorkload(); loadOperators(); if (onClaimSuccess) onClaimSuccess(); }}
+										onError={onClaimError}
+									/>
+								{/if}
 							</div>
 						</td>
 					</tr>
@@ -317,17 +319,19 @@
 							</select>
 						</div>
 					{/if}
-					<StartProcessingButton
-						entityType={item.entityType}
-						entityId={item.entityId}
-						refNo={item.refNo}
-						detailUrl={item.detailUrl}
-						fullWidth={true}
-						isLimitReached={!$isOperationalAdmin && checkLimit(item.entityType).isLimitReached}
-						limitText={checkLimit(item.entityType).limitText}
-						onSuccess={() => { loadWorkload(); loadOperators(); if (onClaimSuccess) onClaimSuccess(); }}
-						onError={onClaimError}
-					/>
+					{#if !$isOperationalAdmin}
+						<StartProcessingButton
+							entityType={item.entityType}
+							entityId={item.entityId}
+							refNo={item.refNo}
+							detailUrl={item.detailUrl}
+							fullWidth={true}
+							isLimitReached={checkLimit(item.entityType).isLimitReached}
+							limitText={checkLimit(item.entityType).limitText}
+							onSuccess={() => { loadWorkload(); loadOperators(); if (onClaimSuccess) onClaimSuccess(); }}
+							onError={onClaimError}
+						/>
+					{/if}
 				</div>
 			</div>
 		{/each}

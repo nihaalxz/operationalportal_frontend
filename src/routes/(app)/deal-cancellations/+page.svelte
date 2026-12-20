@@ -13,6 +13,11 @@
 		DealCancellationSummaryCounts
 	} from '$lib/types/api';
 	import { formatDate, formatAmount } from '$lib/utils';
+	import KpiCard from '$lib/components/KpiCard.svelte';
+	import Clock from '@lucide/svelte/icons/clock';
+	import Wallet from '@lucide/svelte/icons/wallet';
+	import CheckCircle2 from '@lucide/svelte/icons/check-circle-2';
+	import XCircle from '@lucide/svelte/icons/x-circle';
 
 	let items = $state<DealCancellationResponse[]>([]);
 	let summary = $state<DealCancellationSummaryCounts>({
@@ -268,23 +273,55 @@
 		{/if}
 
 		<!-- Summary Cards -->
-		<div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-			<div class="bg-card border border-border rounded-xl p-4 shadow-xs">
-				<p class="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">Pending Approval</p>
-				<p class="text-2xl font-bold text-amber-600 dark:text-amber-400 mt-1">{summary.pendingCount}</p>
-			</div>
-			<div class="bg-card border border-border rounded-xl p-4 shadow-xs">
-				<p class="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">Pending Recredit Total</p>
-				<p class="text-2xl font-bold font-mono text-foreground mt-1">{formatAmount(summary.pendingTotalAmount)}</p>
-			</div>
-			<div class="bg-card border border-border rounded-xl p-4 shadow-xs">
-				<p class="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">Approved &amp; Recredited</p>
-				<p class="text-2xl font-bold text-rose-600 dark:text-rose-400 mt-1">{summary.approvedCount}</p>
-			</div>
-			<div class="bg-card border border-border rounded-xl p-4 shadow-xs">
-				<p class="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">Rejected Requests</p>
-				<p class="text-2xl font-bold text-muted-foreground mt-1">{summary.rejectedCount}</p>
-			</div>
+		<div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5 sm:gap-4">
+			<KpiCard
+				variant="light"
+				tone="amber"
+				title="Pending Approval"
+				subtitle="Awaiting admin review"
+				value={summary.pendingCount}
+			>
+				{#snippet icon()}
+					<Clock class="w-5 h-5" />
+				{/snippet}
+			</KpiCard>
+
+			<KpiCard
+				variant="light"
+				tone="sky"
+				title="Pending Recredit Total"
+				subtitle="Net wallet recredit"
+				value={formatAmount(summary.pendingTotalAmount)}
+				valueClass="font-mono"
+			>
+				{#snippet icon()}
+					<Wallet class="w-5 h-5" />
+				{/snippet}
+			</KpiCard>
+
+			<KpiCard
+				variant="light"
+				tone="rose"
+				title="Approved & Recredited"
+				subtitle="Completed cancellations"
+				value={summary.approvedCount}
+			>
+				{#snippet icon()}
+					<CheckCircle2 class="w-5 h-5" />
+				{/snippet}
+			</KpiCard>
+
+			<KpiCard
+				variant="light"
+				tone="violet"
+				title="Rejected Requests"
+				subtitle="Returned to queue"
+				value={summary.rejectedCount}
+			>
+				{#snippet icon()}
+					<XCircle class="w-5 h-5" />
+				{/snippet}
+			</KpiCard>
 		</div>
 
 		<!-- Filters -->

@@ -13,6 +13,7 @@
 		OperatorActiveItemResponse
 	} from '$lib/types/api';
 	import AssignmentBadge from '$lib/features/assignments/components/AssignmentBadge.svelte';
+	import KpiCard from '$lib/components/KpiCard.svelte';
 	import { formatDate } from '$lib/utils';
 
 	let operators = $state<OperatorWorkloadOverviewResponse[]>([]);
@@ -272,65 +273,69 @@
 		{/if}
 
 		<!-- Team KPI Strip -->
-		<div class="kpi-grid">
-			<div class="kpi-card">
-				<div class="kpi-icon kpi-icon--blue">
-					<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+		<div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5 sm:gap-4">
+			<KpiCard
+				variant="light"
+				tone="blue"
+				title="Active Operators"
+				subtitle="{operators.length} registered staff"
+				value={operators.filter((o) => o.isActive).length}
+			>
+				{#snippet icon()}
+					<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
 						<path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" />
 						<circle cx="9" cy="7" r="4" />
 						<path d="M23 21v-2a4 4 0 0 0-3-3.87" />
 						<path d="M16 3.13a4 4 0 0 1 0 7.75" />
 					</svg>
-				</div>
-				<div class="kpi-content">
-					<span class="kpi-label">Active Operators</span>
-					<span class="kpi-value">{operators.filter((o) => o.isActive).length}</span>
-					<span class="kpi-sub">{operators.length} registered staff</span>
-				</div>
-			</div>
+				{/snippet}
+			</KpiCard>
 
-			<div class="kpi-card">
-				<div class="kpi-icon kpi-icon--amber">
-					<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+			<KpiCard
+				variant="light"
+				tone="amber"
+				title="Currently In-Flight"
+				subtitle="Across all 3 services"
+				value={totalActive}
+			>
+				{#snippet icon()}
+					<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
 						<circle cx="12" cy="12" r="10" />
 						<polyline points="12 6 12 12 16 14" />
 					</svg>
-				</div>
-				<div class="kpi-content">
-					<span class="kpi-label">Currently In-Flight</span>
-					<span class="kpi-value">{totalActive}</span>
-					<span class="kpi-sub">Across all 3 services</span>
-				</div>
-			</div>
+				{/snippet}
+			</KpiCard>
 
-			<div class="kpi-card">
-				<div class="kpi-icon kpi-icon--green">
-					<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+			<KpiCard
+				variant="light"
+				tone="emerald"
+				title="Completed Today"
+				subtitle="Company-wide output"
+				value={totalCompletedToday}
+			>
+				{#snippet icon()}
+					<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
 						<path d="M22 11.08V12a10 10 0 1 1-5.93-9.14" />
 						<polyline points="22 4 12 14.01 9 11.01" />
 					</svg>
-				</div>
-				<div class="kpi-content">
-					<span class="kpi-label">Completed Today</span>
-					<span class="kpi-value">{totalCompletedToday}</span>
-					<span class="kpi-sub">Company-wide output</span>
-				</div>
-			</div>
+				{/snippet}
+			</KpiCard>
 
-			<div class="kpi-card">
-				<div class="kpi-icon kpi-icon--purple">
-					<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+			<KpiCard
+				variant="light"
+				tone="violet"
+				title="Team Capacity Load"
+				subtitle="{totalActive} of {totalCapacity} slots used"
+				value="{totalCapacity > 0 ? Math.round((totalActive / totalCapacity) * 100) : 0}%"
+			>
+				{#snippet icon()}
+					<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
 						<line x1="18" y1="20" x2="18" y2="10" />
 						<line x1="12" y1="20" x2="12" y2="4" />
 						<line x1="6" y1="20" x2="6" y2="14" />
 					</svg>
-				</div>
-				<div class="kpi-content">
-					<span class="kpi-label">Team Capacity Load</span>
-					<span class="kpi-value">{totalCapacity > 0 ? Math.round((totalActive / totalCapacity) * 100) : 0}%</span>
-					<span class="kpi-sub">{totalActive} of {totalCapacity} slots used</span>
-				</div>
-			</div>
+				{/snippet}
+			</KpiCard>
 		</div>
 
 		<!-- Toolbar / Search & View Switcher -->
@@ -1157,75 +1162,6 @@
 		background: none;
 		border: none;
 		color: inherit;
-	}
-
-	/* KPI Strip */
-	.kpi-grid {
-		display: grid;
-		grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-		gap: 1rem;
-	}
-
-	.kpi-card {
-		display: flex;
-		align-items: center;
-		gap: 1rem;
-		padding: 1.25rem;
-		border-radius: 0.875rem;
-		background: #ffffff;
-		border: 1px solid hsl(var(--border));
-		box-shadow: 0 2px 6px rgba(0, 0, 0, 0.03);
-	}
-
-	.kpi-icon {
-		display: flex;
-		align-items: center;
-		justify-content: center;
-		width: 48px;
-		height: 48px;
-		border-radius: 0.75rem;
-		flex-shrink: 0;
-	}
-
-	.kpi-icon--blue {
-		background: hsl(215 89% 53% / 0.12);
-		color: hsl(215 89% 45%);
-	}
-	.kpi-icon--amber {
-		background: hsl(38 92% 50% / 0.12);
-		color: hsl(38 92% 40%);
-	}
-	.kpi-icon--green {
-		background: hsl(142 76% 36% / 0.12);
-		color: hsl(142 76% 30%);
-	}
-	.kpi-icon--purple {
-		background: hsl(270 70% 55% / 0.12);
-		color: hsl(270 70% 45%);
-	}
-
-	.kpi-content {
-		display: flex;
-		flex-direction: column;
-	}
-
-	.kpi-label {
-		font-size: 0.8125rem;
-		font-weight: 600;
-		color: hsl(var(--muted-foreground));
-	}
-
-	.kpi-value {
-		font-size: 1.5rem;
-		font-weight: 800;
-		color: hsl(var(--foreground));
-		line-height: 1.2;
-		margin: 0.125rem 0;
-	}
-
-	.kpi-sub {
-		font-size: 0.75rem;
-		color: hsl(var(--muted-foreground));
 	}
 
 	/* Toolbar */

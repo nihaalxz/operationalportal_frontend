@@ -17,6 +17,7 @@
 	import { formatDateTime } from '$lib/utils';
 	import StatusBadge from '$lib/components/StatusBadge.svelte';
 	import PaginationControls from '$lib/components/PaginationControls.svelte';
+	import KpiCard from '$lib/components/KpiCard.svelte';
 	import VisitTimelineChart from '$lib/features/view-history/components/VisitTimelineChart.svelte';
 
 	import Eye from '@lucide/svelte/icons/eye';
@@ -30,6 +31,7 @@
 	import X from '@lucide/svelte/icons/x';
 	import Calendar from '@lucide/svelte/icons/calendar';
 	import ListOrdered from '@lucide/svelte/icons/list-ordered';
+	import Bell from '@lucide/svelte/icons/bell';
 
 	type ViewTab = 'summary' | 'timeline';
 	type DatePreset = 'all' | 'today' | '7d' | '30d';
@@ -273,52 +275,54 @@
 		</div>
 
 		<!-- KPI Summary Cards -->
-		<div class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
-			<div class="bg-card border border-border rounded-xl p-3.5 sm:p-4 shadow-xs flex flex-col justify-between gap-2">
-				<div class="flex items-center justify-between gap-2">
-					<p class="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">Total Visits</p>
-					<Eye class="w-4 h-4 shrink-0 text-rose-600 dark:text-rose-400" />
-				</div>
-				<div>
-					<p class="text-2xl font-bold text-foreground">{metrics.totalVisits}</p>
-					<p class="mt-0.5 text-[11px] text-muted-foreground">
-						{metrics.activeViewersCount} active {metrics.activeViewersCount === 1 ? 'staff member' : 'staff'}
-					</p>
-				</div>
-			</div>
+		<div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5 sm:gap-4">
+			<KpiCard
+				variant="light"
+				tone="indigo"
+				title="Total Visits"
+				subtitle="{metrics.activeViewersCount} active {metrics.activeViewersCount === 1 ? 'staff member' : 'staff'}"
+				value={metrics.totalVisits}
+			>
+				{#snippet icon()}
+					<Eye class="w-5 h-5" />
+				{/snippet}
+			</KpiCard>
 
-			<div class="bg-card border border-border rounded-xl p-3.5 sm:p-4 shadow-xs flex flex-col justify-between gap-2">
-				<div class="flex items-center justify-between gap-2">
-					<p class="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">Bookings Viewed</p>
-					<Layers class="w-4 h-4 shrink-0 text-sky-600 dark:text-sky-400" />
-				</div>
-				<div>
-					<p class="text-2xl font-bold text-foreground">{metrics.uniqueApplicationsCount}</p>
-					<p class="mt-0.5 text-[11px] text-muted-foreground">Unique applications</p>
-				</div>
-			</div>
+			<KpiCard
+				variant="light"
+				tone="amber"
+				title="Bookings Viewed"
+				subtitle="Unique applications"
+				value={metrics.uniqueApplicationsCount}
+			>
+				{#snippet icon()}
+					<Layers class="w-5 h-5" />
+				{/snippet}
+			</KpiCard>
 
-			<div class="bg-card border border-border rounded-xl p-3.5 sm:p-4 shadow-xs flex flex-col justify-between gap-2">
-				<div class="flex items-center justify-between gap-2">
-					<p class="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">Operator Visits</p>
-					<Users class="w-4 h-4 shrink-0 text-blue-600 dark:text-blue-400" />
-				</div>
-				<div>
-					<p class="text-2xl font-bold text-blue-600 dark:text-blue-400">{metrics.operatorVisitsCount}</p>
-					<p class="mt-0.5 text-[11px] text-muted-foreground">Operations team</p>
-				</div>
-			</div>
+			<KpiCard
+				variant="light"
+				tone="sky"
+				title="Operator Visits"
+				subtitle="Operations team"
+				value={metrics.operatorVisitsCount}
+			>
+				{#snippet icon()}
+					<Users class="w-5 h-5" />
+				{/snippet}
+			</KpiCard>
 
-			<div class="bg-card border border-border rounded-xl p-3.5 sm:p-4 shadow-xs flex flex-col justify-between gap-2">
-				<div class="flex items-center justify-between gap-2">
-					<p class="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">Reception Visits</p>
-					<Clock class="w-4 h-4 shrink-0 text-amber-600 dark:text-amber-400" />
-				</div>
-				<div>
-					<p class="text-2xl font-bold text-amber-600 dark:text-amber-400">{metrics.receptionistVisitsCount}</p>
-					<p class="mt-0.5 text-[11px] text-muted-foreground">Reception desk</p>
-				</div>
-			</div>
+			<KpiCard
+				variant="light"
+				tone="violet"
+				title="Reception Visits"
+				subtitle="Reception desk"
+				value={metrics.receptionistVisitsCount}
+			>
+				{#snippet icon()}
+					<Bell class="w-5 h-5" />
+				{/snippet}
+			</KpiCard>
 		</div>
 
 		<!-- View Mode Toggle & Filters -->
