@@ -6,6 +6,7 @@
 	import { formatDateTime, formatAmount, downloadFile } from '$lib/utils';
 	import StatusBadge from '$lib/components/StatusBadge.svelte';
 	import LifecycleStepper, { type StepperStep } from '$lib/components/LifecycleStepper.svelte';
+	import SupplierSelect from '$lib/components/SupplierSelect.svelte';
 	import type { DealCancellationResponse, HolidayPackageDetailResponse } from '$lib/types/api';
 	import { getFileUrl, getProcessingStatus } from '$lib/utils/status';
 	import { printInvoice } from '$lib/utils/print-invoice';
@@ -822,14 +823,13 @@
 							
 							<div class="space-y-1">
 								<label for="fee-supplier-{index}" class="text-[10px] font-bold text-muted-foreground/80 uppercase">Supplier Partner *</label>
-								<select id="fee-supplier-{index}" bind:value={fee.supplier_id} class="w-full px-2.5 py-1.5 text-xs border border-border rounded-md bg-background text-foreground focus:ring-1 focus:ring-primary font-semibold">
-									<option value={undefined}>-- Select Supplier (Visa, Flight, Hotel, Transport, Holiday) --</option>
-									{#each allSuppliers as supp}
-										<option value={supp.id}>
-											{supp.name} {supp.code ? `(${supp.code})` : ''} {supp.categories && supp.categories.length > 0 ? `[${supp.categories.join(', ')}]` : ''}
-										</option>
-									{/each}
-								</select>
+								<SupplierSelect
+									id="fee-supplier-{index}"
+									bind:value={fee.supplier_id}
+									suppliers={allSuppliers}
+									showCategories={true}
+									placeholder="-- Select Supplier (Visa, Flight, Hotel, Transport, Holiday) --"
+								/>
 							</div>
 
 							<div class="space-y-1">

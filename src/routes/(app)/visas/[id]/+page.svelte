@@ -5,6 +5,7 @@
 	import { NotFoundError, NetworkError, DownstreamUnavailableError, TimeoutError } from '$lib/api/problem-details';
 	import StatusBadge from '$lib/components/StatusBadge.svelte';
 	import LifecycleStepper, { type StepperStep } from '$lib/components/LifecycleStepper.svelte';
+	import SupplierSelect from '$lib/components/SupplierSelect.svelte';
 	import type { DealCancellationResponse, VisaApplicationDetailResponse } from '$lib/types/api';
 	import { getFileUrl, getProcessingStatus } from '$lib/utils/status';
 	import { printInvoice } from '$lib/utils/print-invoice';
@@ -1364,6 +1365,16 @@
 													{/if}
 												</dd>
 											</div>
+											<div class="space-y-1 col-span-1 sm:col-span-2">
+												<dt class="text-[10px] font-bold text-muted-foreground uppercase tracking-wider">Email</dt>
+												<dd class="font-semibold text-foreground text-xs truncate">
+													{#if applicant.emailId}
+														{applicant.emailId}
+													{:else}
+														<span class="italic text-muted-foreground/75">Not filled by staff</span>
+													{/if}
+												</dd>
+											</div>
 											{#if applicant.iqamaHotelNo}
 												<div class="space-y-1.5 col-span-1 sm:col-span-2 pt-1 border-t border-border/40">
 													<dt class="text-[10px] font-bold text-muted-foreground uppercase tracking-wider">Iqama / Hotel No</dt>
@@ -1591,12 +1602,12 @@
 							
 							<div class="space-y-1">
 								<label for="fee-supplier-{index}" class="text-[10px] font-bold text-muted-foreground/80 uppercase">Supplier Partner *</label>
-								<select id="fee-supplier-{index}" bind:value={fee.supplier_id} required class="w-full px-2.5 py-1.5 text-xs border border-border rounded-md bg-background text-foreground focus:ring-1 focus:ring-primary font-semibold">
-									<option value={undefined}>-- Select Visa Supplier --</option>
-									{#each filteredSuppliers as supp}
-										<option value={supp.id}>{supp.name} {supp.code ? `(${supp.code})` : ''}</option>
-									{/each}
-								</select>
+								<SupplierSelect
+									id="fee-supplier-{index}"
+									bind:value={fee.supplier_id}
+									suppliers={filteredSuppliers}
+									placeholder="-- Select Visa Supplier --"
+								/>
 							</div>
 
 							<div class="space-y-1">
@@ -2076,7 +2087,16 @@
 						/>
 					</div>
 
-
+					<div class="col-span-12 space-y-1.5">
+						<label for="modalApplicantEmail" class="block font-bold text-muted-foreground uppercase tracking-wider text-[10px]">Email Address</label>
+						<input
+							type="email"
+							id="modalApplicantEmail"
+							bind:value={editApplicantForm.emailId}
+							placeholder="e.g. applicant@example.com"
+							class="w-full h-9 bg-background border border-border rounded-lg px-3 text-xs focus:outline-none focus:ring-2 focus:ring-primary/20 text-foreground"
+						/>
+					</div>
 				</div>
 
 				<div class="flex items-center justify-end gap-3 pt-3 border-t border-border">

@@ -388,7 +388,7 @@
 						<input
 							type="text"
 							bind:value={search}
-							placeholder="Search ref #, customer, or staff..."
+							placeholder="Search ref #, passport no, customer, or staff..."
 							class="w-full bg-transparent text-xs text-foreground placeholder:text-muted-foreground outline-none"
 						/>
 					</div>
@@ -552,6 +552,11 @@
 												{row.documentNumber || `#${row.entityId}`}
 												<ExternalLink class="w-3 h-3 opacity-70" />
 											</a>
+											{#if row.passportNumber}
+												<div class="mt-0.5 text-[11px] font-mono text-foreground/80">
+													Passport: {row.passportNumber}
+												</div>
+											{/if}
 											{#if row.customerName}
 												<div class="mt-0.5 text-[11px] text-muted-foreground">{row.customerName}</div>
 											{/if}
@@ -627,6 +632,11 @@
 												<ExternalLink class="w-3 h-3" />
 											</a>
 										</div>
+										{#if row.passportNumber}
+											<p class="mt-0.5 truncate font-mono text-[11px] text-foreground/80">
+												Passport: {row.passportNumber}
+											</p>
+										{/if}
 										{#if row.customerName}
 											<p class="mt-0.5 truncate text-xs text-muted-foreground">{row.customerName}</p>
 										{/if}
@@ -718,6 +728,11 @@
 												{ev.documentNumber || `#${ev.entityId}`}
 												<ExternalLink class="w-3 h-3 opacity-70" />
 											</a>
+											{#if ev.passportNumber}
+												<div class="mt-0.5 text-[11px] font-mono text-foreground/80">
+													Passport: {ev.passportNumber}
+												</div>
+											{/if}
 											{#if ev.customerName}
 												<div class="mt-0.5 text-[11px] text-muted-foreground">{ev.customerName}</div>
 											{/if}
@@ -777,6 +792,11 @@
 											{ev.documentNumber || `#${ev.entityId}`}
 											<ExternalLink class="w-3 h-3" />
 										</a>
+										{#if ev.passportNumber}
+											<p class="mt-0.5 truncate font-mono text-[11px] text-foreground/80">
+												Passport: {ev.passportNumber}
+											</p>
+										{/if}
 										{#if ev.customerName}
 											<p class="truncate text-xs text-muted-foreground">{ev.customerName}</p>
 										{/if}
@@ -841,6 +861,9 @@
 						{#if eventsDetail}
 							<p class="mt-0.5 text-xs text-muted-foreground">
 								{eventsDetail.summary.documentNumber || `${eventsDetail.summary.serviceType} #${eventsDetail.summary.entityId}`}
+								{#if eventsDetail.summary.passportNumber}
+									· Passport: <span class="font-mono font-medium text-foreground">{eventsDetail.summary.passportNumber}</span>
+								{/if}
 								· Viewed by <span class="font-semibold text-foreground">{eventsDetail.summary.viewerName}</span>
 								({eventsDetail.summary.visitCount} total)
 							</p>

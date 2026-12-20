@@ -397,6 +397,7 @@ export interface ViewHistorySummaryItem {
   serviceType: ViewHistoryServiceType | string;
   entityId: number;
   documentNumber?: string | null;
+  passportNumber?: string | null;
   customerName?: string | null;
   lastProcessingStatus?: string | null;
   viewerUserId: number;
@@ -415,6 +416,7 @@ export interface ViewHistoryEventItem {
   serviceType: ViewHistoryServiceType | string;
   entityId: number;
   documentNumber?: string | null;
+  passportNumber?: string | null;
   customerName?: string | null;
   viewerUserId: number;
   viewerName: string;

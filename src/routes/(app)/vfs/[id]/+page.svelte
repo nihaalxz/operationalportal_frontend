@@ -6,6 +6,7 @@
 	import { formatDate, formatDateTime, formatAmount, downloadFile } from '$lib/utils';
 	import StatusBadge from '$lib/components/StatusBadge.svelte';
 	import LifecycleStepper, { type StepperStep } from '$lib/components/LifecycleStepper.svelte';
+	import SupplierSelect from '$lib/components/SupplierSelect.svelte';
 	import type { DealCancellationResponse, VfsAppointmentDetailResponse } from '$lib/types/api';
 	import { getFileUrl, getProcessingStatus } from '$lib/utils/status';
 	import { printInvoice } from '$lib/utils/print-invoice';
@@ -1004,12 +1005,12 @@
 							
 							<div class="space-y-1">
 								<label for="vfs-fee-supplier-{index}" class="text-[10px] font-bold text-muted-foreground/80 uppercase">Supplier Partner *</label>
-								<select id="vfs-fee-supplier-{index}" bind:value={fee.supplier_id} class="w-full px-2.5 py-1.5 text-xs border border-border rounded-md bg-background text-foreground focus:ring-1 focus:ring-primary font-semibold">
-									<option value={undefined}>-- Select VFS Supplier --</option>
-									{#each filteredSuppliers as supp}
-										<option value={supp.id}>{supp.name} {supp.code ? `(${supp.code})` : ''}</option>
-									{/each}
-								</select>
+								<SupplierSelect
+									id="vfs-fee-supplier-{index}"
+									bind:value={fee.supplier_id}
+									suppliers={filteredSuppliers}
+									placeholder="-- Select VFS Supplier --"
+								/>
 							</div>
 
 							<div class="space-y-1">
@@ -1285,16 +1286,13 @@
 					<label for="addPaySupplierVfs" class="block font-bold text-muted-foreground uppercase tracking-wider text-[10px]">
 						Supplier Partner <span class="text-destructive">*</span>
 					</label>
-					<select
+					<SupplierSelect
 						id="addPaySupplierVfs"
 						bind:value={addPaySupplierId}
-						class="w-full h-9 bg-background border border-border rounded-lg px-3 text-xs focus:outline-none focus:ring-2 focus:ring-primary/20 text-foreground font-semibold"
-						required
-					>
-						{#each filteredSuppliers as sup}
-							<option value={sup.id}>{sup.name} {sup.code ? `(${sup.code})` : ''}</option>
-						{/each}
-					</select>
+						suppliers={filteredSuppliers}
+						placeholder="-- Select VFS Supplier --"
+						class="h-9 rounded-lg px-3"
+					/>
 				</div>
 
 				<div class="space-y-1.5">
