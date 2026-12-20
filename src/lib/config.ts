@@ -5,21 +5,21 @@ export const BACKEND_API_URL =
     ? (import.meta as any).env.PUBLIC_BACKEND_API_URL
     : typeof import.meta !== 'undefined' && (import.meta as any).env?.DEV
     ? 'http://localhost:5005'
-    : 'https://operationtexas.runasp.net';
+    : 'https://api-operations.texastravels.cloud';
 
 export const SALES_PORTAL_API_URL =
   typeof import.meta !== 'undefined' && (import.meta as any).env?.PUBLIC_SALES_PORTAL_API_URL
     ? (import.meta as any).env.PUBLIC_SALES_PORTAL_API_URL
     : typeof import.meta !== 'undefined' && (import.meta as any).env?.DEV
     ? 'http://localhost:5003'
-    : 'https://salestexas.runasp.net';
+    : 'https://api-sales.texastravels.cloud';
 
 export const ACCOUNTS_PORTAL_API_URL =
   typeof import.meta !== 'undefined' && (import.meta as any).env?.PUBLIC_ACCOUNTS_PORTAL_API_URL
     ? (import.meta as any).env.PUBLIC_ACCOUNTS_PORTAL_API_URL
     : typeof import.meta !== 'undefined' && (import.meta as any).env?.DEV
     ? 'http://localhost:5028'
-    : 'https://accountstexas.runasp.net';
+    : 'https://api-accounts.texastravels.cloud';
 
 /**
  * Universal file URL builder.
