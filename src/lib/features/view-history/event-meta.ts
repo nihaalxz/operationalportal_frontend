@@ -1,3 +1,5 @@
+import { BAHRAIN_TIMEZONE, parseDate } from '$lib/utils';
+
 export interface ViewHistoryEventMeta {
 	label: string;
 	badgeClass: string;
@@ -87,4 +89,47 @@ export function getViewHistoryEventMeta(eventType?: string | null): ViewHistoryE
 			isAction: eventType !== 'PageView'
 		}
 	);
+}
+
+/**
+ * Formats a timestamp in Bahrain time using 12-hour format with AM/PM.
+ */
+export function formatViewHistoryDateTime(
+	value: string | Date | null | undefined,
+	fallback = 'Not filled by staff'
+): string {
+	if (!value) return fallback;
+	try {
+		const d = parseDate(value);
+		if (!d || d.getFullYear() <= 1) return fallback;
+		return d
+			.toLocaleString('en-GB', {
+				day: '2-digit',
+				month: 'short',
+				year: 'numeric',
+				hour: '2-digit',
+				minute: '2-digit',
+				hour12: true,
+				timeZone: BAHRAIN_TIMEZONE
+			})
+			.replace(/\b(am|pm)\b/i, (m) => m.toUpperCase());
+	} catch {
+		return fallback;
+	}
+}
+
+/**
+ * Formats time-only in Bahrain time using 12-hour format with AM/PM.
+ */
+export function formatViewHistoryTime(value: string | Date | null | undefined): string {
+	const d = parseDate(value);
+	if (!d) return '—';
+	return new Intl.DateTimeFormat('en-GB', {
+		timeZone: BAHRAIN_TIMEZONE,
+		hour: '2-digit',
+		minute: '2-digit',
+		hour12: true
+	})
+		.format(d)
+		.replace(/\b(am|pm)\b/i, (m) => m.toUpperCase());
 }

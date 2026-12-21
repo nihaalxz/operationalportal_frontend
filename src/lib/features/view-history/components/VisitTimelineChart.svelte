@@ -1,7 +1,6 @@
 <script lang="ts">
 	import type { ViewHistoryEventItem } from '$lib/types/api';
-	import { getViewHistoryEventMeta } from '$lib/features/view-history/event-meta';
-	import { formatDateTime } from '$lib/utils';
+	import { formatViewHistoryDateTime as formatDateTime, formatViewHistoryTime, getViewHistoryEventMeta } from '$lib/features/view-history/event-meta';
 	import StatusBadge from '$lib/components/StatusBadge.svelte';
 	import BarChart3 from '@lucide/svelte/icons/bar-chart-3';
 	import TrendingUp from '@lucide/svelte/icons/trending-up';
@@ -58,42 +57,19 @@
 				month: 'short'
 			}).format(date);
 		}
-		return new Intl.DateTimeFormat('en-GB', {
-			timeZone: 'Asia/Bahrain',
-			hour: '2-digit',
-			minute: '2-digit',
-			hour12: false
-		}).format(date);
+		return formatViewHistoryTime(date);
 	}
 
 	function formatBahrainRange(startUtcMs: number, endUtcMs: number): string {
 		const s = new Date(startUtcMs);
 		const e = new Date(endUtcMs);
-		const fmtTime = (d: Date) =>
-			new Intl.DateTimeFormat('en-GB', {
-				timeZone: 'Asia/Bahrain',
-				hour: '2-digit',
-				minute: '2-digit',
-				hour12: false
-			}).format(d);
 		const fmtDate = (d: Date) =>
 			new Intl.DateTimeFormat('en-GB', {
 				timeZone: 'Asia/Bahrain',
 				day: '2-digit',
 				month: 'short'
 			}).format(d);
-		return `${fmtDate(s)}, ${fmtTime(s)} – ${fmtTime(e)} AST`;
-	}
-
-	function formatTimeOnlyBahrain(iso: string): string {
-		const date = new Date(iso);
-		if (Number.isNaN(date.getTime())) return '—';
-		return new Intl.DateTimeFormat('en-GB', {
-			timeZone: 'Asia/Bahrain',
-			hour: '2-digit',
-			minute: '2-digit',
-			hour12: false
-		}).format(date);
+		return `${fmtDate(s)}, ${formatViewHistoryTime(s)} – ${formatViewHistoryTime(e)} AST`;
 	}
 
 	function formatDurationGap(ms: number): string {

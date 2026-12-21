@@ -8,6 +8,7 @@
 	} from '$lib/features/view-history/api/view-history-api';
 	import {
 		ACTION_FILTER_OPTIONS,
+		formatViewHistoryDateTime as formatDateTime,
 		getViewHistoryEventMeta
 	} from '$lib/features/view-history/event-meta';
 	import { isOperationalAdmin } from '$lib/stores/auth';
@@ -18,7 +19,6 @@
 		ViewHistorySummaryItem,
 		ViewHistoryViewerOption
 	} from '$lib/types/api';
-	import { formatDateTime } from '$lib/utils';
 	import StatusBadge from '$lib/components/StatusBadge.svelte';
 	import PaginationControls from '$lib/components/PaginationControls.svelte';
 	import KpiCard from '$lib/components/KpiCard.svelte';
