@@ -993,7 +993,7 @@
 
 						{#if !hasApprovedInitialGovtFee}
 							<div class="p-3 rounded-lg bg-amber-500/10 border border-amber-500/25 text-xs text-amber-800 dark:text-amber-300">
-								Initial government/supplier fee is awaiting approval in the Accounts Portal. Once approved there, this application will automatically advance to <strong>Operator Work Complete</strong> for Receptionist review.
+								Initial government/supplier fee is awaiting approval in the Accounts Portal. Once approved there, click <strong>Operator Work Complete</strong> (here or in the Accounts Portal) to hand off for Receptionist review.
 							</div>
 						{/if}
 
