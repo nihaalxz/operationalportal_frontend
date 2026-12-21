@@ -6,6 +6,10 @@
 		fetchViewHistoryTimeline,
 		type ViewHistoryQueryParams
 	} from '$lib/features/view-history/api/view-history-api';
+	import {
+		ACTION_FILTER_OPTIONS,
+		getViewHistoryEventMeta
+	} from '$lib/features/view-history/event-meta';
 	import { isOperationalAdmin } from '$lib/stores/auth';
 	import type {
 		ViewHistoryDetailEventsResponse,
@@ -64,6 +68,10 @@
 		Receptionist: {
 			label: 'Receptionist',
 			badgeClass: 'bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-500/25'
+		},
+		Admin: {
+			label: 'Admin',
+			badgeClass: 'bg-purple-500/10 text-purple-700 dark:text-purple-300 border-purple-500/25'
 		}
 	};
 
@@ -79,6 +87,7 @@
 	let serviceType = $state('');
 	let role = $state('');
 	let viewerUserId = $state('');
+	let eventType = $state('');
 	let fromDate = $state('');
 	let toDate = $state('');
 	let datePreset = $state<DatePreset>('all');
@@ -144,6 +153,7 @@
 			serviceType: serviceType || undefined,
 			role: role || undefined,
 			viewerUserId: viewerUserId || undefined,
+			eventType: activeTab === 'timeline' ? eventType || undefined : undefined,
 			search: search.trim() || undefined,
 			fromDate: fromDate || undefined,
 			toDate: toDate || undefined,
@@ -193,6 +203,7 @@
 		serviceType = '';
 		role = '';
 		viewerUserId = '';
+		eventType = '';
 		fromDate = '';
 		toDate = '';
 		datePreset = 'all';
@@ -233,7 +244,7 @@
 	);
 
 	const hasActiveFilters = $derived(
-		Boolean(search.trim() || serviceType || role || viewerUserId || fromDate || toDate)
+		Boolean(search.trim() || serviceType || role || viewerUserId || eventType || fromDate || toDate)
 	);
 
 	onMount(() => {
@@ -419,6 +430,7 @@
 						<option value="">All Roles</option>
 						<option value="Operations">Operator</option>
 						<option value="Receptionist">Receptionist</option>
+						<option value="Admin">Admin</option>
 					</select>
 
 					<select
@@ -443,6 +455,18 @@
 							<option value="lastVisitedDesc">Latest Viewed First</option>
 							<option value="mostVisited">Most Visited First</option>
 							<option value="firstVisitedDesc">First Viewed First</option>
+						</select>
+					{:else}
+						<select
+							bind:value={eventType}
+							onchange={handleFilterChange}
+							aria-label="Filter by action"
+							class="lg:col-span-2 w-full rounded-lg border border-border bg-background px-3 py-2 text-xs font-medium text-foreground outline-none focus:ring-2 focus:ring-primary/20"
+						>
+							<option value="">All Actions</option>
+							{#each ACTION_FILTER_OPTIONS as opt (opt.value)}
+								<option value={opt.value}>{opt.label}</option>
+							{/each}
 						</select>
 					{/if}
 				</div>
@@ -716,6 +740,7 @@
 							<tbody class="divide-y divide-border">
 								{#each timelineItems as ev (ev.id)}
 									{@const roleMeta = getRoleMeta(ev.viewerRole)}
+									{@const eventMeta = getViewHistoryEventMeta(ev.eventType)}
 									<tr class="hover:bg-muted/25 transition-colors">
 										<td class="py-3.5 px-4 font-semibold whitespace-nowrap text-foreground">
 											{formatDateTime(ev.viewedAtUtc)}
@@ -749,15 +774,9 @@
 											</span>
 										</td>
 										<td class="py-3.5 px-4 whitespace-nowrap">
-											{#if ev.eventType === 'PortalCheck'}
-												<span class="inline-flex rounded-full border border-sky-500/30 bg-sky-500/10 px-2.5 py-0.5 text-[10px] font-semibold text-sky-700 dark:text-sky-300">
-													Govt Portal Check
-												</span>
-											{:else}
-												<span class="inline-flex rounded-full border border-border bg-muted/50 px-2.5 py-0.5 text-[10px] font-medium text-muted-foreground">
-													Page View
-												</span>
-											{/if}
+											<span class="inline-flex rounded-full border px-2.5 py-0.5 text-[10px] font-semibold {eventMeta.badgeClass}">
+												{eventMeta.label}
+											</span>
 										</td>
 										<td class="py-3.5 px-4 whitespace-nowrap">
 											{#if ev.processingStatusAtView}
@@ -776,6 +795,7 @@
 					<div class="divide-y divide-border md:hidden">
 						{#each timelineItems as ev (ev.id)}
 							{@const roleMeta = getRoleMeta(ev.viewerRole)}
+							{@const eventMeta = getViewHistoryEventMeta(ev.eventType)}
 							<div class="space-y-2 p-4">
 								<div class="flex items-center justify-between gap-2 text-xs">
 									<span class="font-semibold text-foreground">{formatDateTime(ev.viewedAtUtc)}</span>
@@ -812,11 +832,9 @@
 											{roleMeta.label}
 										</span>
 									</div>
-									{#if ev.eventType === 'PortalCheck'}
-										<span class="inline-flex rounded-full border border-sky-500/30 bg-sky-500/10 px-2 py-0.5 text-[10px] font-semibold text-sky-700 dark:text-sky-300">
-											Govt Portal Check
-										</span>
-									{/if}
+									<span class="inline-flex rounded-full border px-2 py-0.5 text-[10px] font-semibold {eventMeta.badgeClass}">
+										{eventMeta.label}
+									</span>
 								</div>
 							</div>
 						{/each}

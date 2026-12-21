@@ -1,5 +1,6 @@
 <script lang="ts">
 	import type { ViewHistoryEventItem } from '$lib/types/api';
+	import { getViewHistoryEventMeta } from '$lib/features/view-history/event-meta';
 	import { formatDateTime } from '$lib/utils';
 	import StatusBadge from '$lib/components/StatusBadge.svelte';
 	import BarChart3 from '@lucide/svelte/icons/bar-chart-3';
@@ -14,20 +15,20 @@
 	let { events }: Props = $props();
 
 	type ChartMode = 'activity' | 'status';
-	type EventFilter = 'all' | 'portal_checks';
+	type EventFilter = 'all' | 'actions';
 
 	let chartMode = $state<ChartMode>('activity');
 	let filterMode = $state<EventFilter>('all');
 	let hoveredBucketIdx = $state<number | null>(null);
 	let selectedEventId = $state<number | null>(null);
 
-	const portalCheckCount = $derived(
-		events.filter((ev) => ev.eventType === 'PortalCheck').length
+	const actionCount = $derived(
+		events.filter((ev) => getViewHistoryEventMeta(ev.eventType).isAction).length
 	);
 
 	const visibleEvents = $derived(
-		filterMode === 'portal_checks'
-			? events.filter((ev) => ev.eventType === 'PortalCheck')
+		filterMode === 'actions'
+			? events.filter((ev) => getViewHistoryEventMeta(ev.eventType).isAction)
 			: events
 	);
 
@@ -213,7 +214,7 @@
 			const b = buckets[idx];
 			b.events.push(ev);
 			b.total += 1;
-			if (ev.eventType === 'PortalCheck') {
+			if (getViewHistoryEventMeta(ev.eventType).isAction) {
 				b.portalChecks += 1;
 			} else {
 				b.pageViews += 1;
@@ -400,7 +401,7 @@
 			</button>
 		</div>
 
-		{#if portalCheckCount > 0}
+		{#if actionCount > 0}
 			<div class="inline-flex rounded-lg border border-border bg-muted/50 p-0.5 text-[11px]">
 				<button
 					type="button"
@@ -413,12 +414,12 @@
 				</button>
 				<button
 					type="button"
-					onclick={() => (filterMode = 'portal_checks')}
-					class="rounded-md px-2.5 py-1 font-semibold transition-colors cursor-pointer {filterMode === 'portal_checks'
+					onclick={() => (filterMode = 'actions')}
+					class="rounded-md px-2.5 py-1 font-semibold transition-colors cursor-pointer {filterMode === 'actions'
 						? 'bg-card text-sky-700 dark:text-sky-300 shadow-xs'
 						: 'text-muted-foreground hover:text-foreground'}"
 				>
-					Portal Checks ({portalCheckCount})
+					Actions Only ({actionCount})
 				</button>
 			</div>
 		{/if}
@@ -430,7 +431,7 @@
 			<div class="flex flex-wrap items-center justify-between gap-2 text-[11px]">
 				<div class="flex flex-wrap items-center gap-3">
 					<span class="font-semibold text-foreground">
-						{chartMode === 'activity' ? 'Visits & Portal Checks by Time (Bahrain)' : 'Status Progression Over Time (Bahrain)'}
+						{chartMode === 'activity' ? 'Visits & Actions by Time (Bahrain)' : 'Status Progression Over Time (Bahrain)'}
 					</span>
 					{#if chartMode === 'activity'}
 						<div class="flex items-center gap-2.5 text-[10px] text-muted-foreground">
@@ -440,7 +441,7 @@
 							</span>
 							<span class="inline-flex items-center gap-1">
 								<span class="h-2.5 w-2.5 rounded-xs bg-sky-600"></span>
-								Govt Portal Checks
+								Button Actions
 							</span>
 						</div>
 					{/if}
@@ -597,7 +598,7 @@
 								<span class="text-muted-foreground">{activeBucket.pageViews} page {activeBucket.pageViews === 1 ? 'view' : 'views'}</span>
 							{/if}
 							{#if activeBucket.portalChecks > 0}
-								<span class="font-semibold text-sky-700 dark:text-sky-300">· {activeBucket.portalChecks} portal {activeBucket.portalChecks === 1 ? 'check' : 'checks'}</span>
+								<span class="font-semibold text-sky-700 dark:text-sky-300">· {activeBucket.portalChecks} {activeBucket.portalChecks === 1 ? 'action' : 'actions'}</span>
 							{/if}
 						</div>
 						{#if activeBucket.events.length > 0 && activeBucket.events[activeBucket.events.length - 1].processingStatusAtView}
@@ -665,7 +666,7 @@
 
 					{#each statusChart.points as pt (pt.ev.id)}
 						{@const isSelected = activeStatusEvent?.id === pt.ev.id}
-						{@const isPortalCheck = pt.ev.eventType === 'PortalCheck'}
+						{@const isAction = getViewHistoryEventMeta(pt.ev.eventType).isAction}
 						<g
 							class="cursor-pointer"
 							onclick={() => selectEvent(pt.ev.id)}
@@ -680,29 +681,24 @@
 							}}
 							aria-label="#{pt.visitNo} at {formatDateTime(pt.ev.viewedAtUtc)}"
 						>
-							{#if isSelected || isPortalCheck}
+							{#if isSelected || isAction}
 								<circle cx={pt.x} cy={pt.y} r="7.5" fill={pt.color} fill-opacity={isSelected ? '0.25' : '0.15'} />
 							{/if}
-							<circle cx={pt.x} cy={pt.y} r={isPortalCheck ? 4.8 : 3.8} fill={pt.color} stroke="#ffffff" stroke-width="1.5" />
+							<circle cx={pt.x} cy={pt.y} r={isAction ? 4.8 : 3.8} fill={pt.color} stroke="#ffffff" stroke-width="1.5" />
 							<title>#{pt.visitNo} · {formatDateTime(pt.ev.viewedAtUtc)} · {pt.ev.processingStatusAtView ?? '—'}</title>
 						</g>
 					{/each}
 				</svg>
 
 				{#if activeStatusEvent}
+					{@const activeEventMeta = getViewHistoryEventMeta(activeStatusEvent.eventType)}
 					<div class="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border/70 bg-card px-3 py-2 text-[11px]">
 						<div class="flex flex-wrap items-center gap-2">
 							<span class="font-mono font-bold text-foreground">#{visitNumberById.get(activeStatusEvent.id)}</span>
 							<span class="font-medium text-foreground">{formatDateTime(activeStatusEvent.viewedAtUtc)}</span>
-							{#if activeStatusEvent.eventType === 'PortalCheck'}
-								<span class="inline-flex rounded-full border border-sky-500/30 bg-sky-500/10 px-2 py-0.5 text-[10px] font-semibold text-sky-700 dark:text-sky-300">
-									Govt Portal Check
-								</span>
-							{:else}
-								<span class="inline-flex rounded-full border border-border bg-muted/60 px-2 py-0.5 text-[10px] font-medium text-muted-foreground">
-									Page View
-								</span>
-							{/if}
+							<span class="inline-flex rounded-full border px-2 py-0.5 text-[10px] font-semibold {activeEventMeta.badgeClass}">
+								{activeEventMeta.label}
+							</span>
 						</div>
 						{#if activeStatusEvent.processingStatusAtView}
 							<StatusBadge status={activeStatusEvent.processingStatusAtView} />
@@ -716,7 +712,7 @@
 	<!-- Vertical Connected Event Log -->
 	<div class="relative pl-4 space-y-0">
 		{#each visibleEvents as ev, idx (ev.id)}
-			{@const isPortalCheck = ev.eventType === 'PortalCheck'}
+			{@const eventMeta = getViewHistoryEventMeta(ev.eventType)}
 			{@const visitNo = visitNumberById.get(ev.id) ?? (visibleEvents.length - idx)}
 			{@const nextOlder = visibleEvents[idx + 1]}
 			{@const gapMs = nextOlder ? new Date(ev.viewedAtUtc).getTime() - new Date(nextOlder.viewedAtUtc).getTime() : null}
@@ -729,9 +725,7 @@
 
 				<div class="flex items-start gap-3">
 					<div
-						class="relative z-10 mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full border-2 border-card text-[10px] font-bold text-white shadow-xs {isPortalCheck
-							? 'bg-sky-600 ring-2 ring-sky-500/25'
-							: 'bg-muted-foreground/75'}"
+						class="relative z-10 mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full border-2 border-card text-[10px] font-bold text-white shadow-xs {eventMeta.nodeClass}"
 					>
 						{visitNo}
 					</div>
@@ -741,16 +735,14 @@
 						onclick={() => (selectedEventId = ev.id)}
 						class="flex-1 text-left rounded-lg border px-3 py-2 text-xs transition-colors cursor-pointer {isHighlighted
 							? 'border-primary/40 bg-primary/5'
-							: isPortalCheck
-								? 'border-sky-500/25 bg-sky-500/5 hover:bg-sky-500/10'
-								: 'border-border bg-card hover:bg-muted/40'}"
+							: eventMeta.cardClass}"
 					>
 						<div class="flex flex-wrap items-center justify-between gap-2">
 							<div class="flex flex-wrap items-center gap-2">
 								<span class="font-semibold text-foreground">{formatDateTime(ev.viewedAtUtc)}</span>
-								{#if isPortalCheck}
-									<span class="inline-flex rounded-full border border-sky-500/30 bg-sky-500/10 px-2 py-0.5 text-[10px] font-semibold text-sky-700 dark:text-sky-300">
-										Govt Portal Check
+								{#if eventMeta.isAction}
+									<span class="inline-flex rounded-full border px-2 py-0.5 text-[10px] font-semibold {eventMeta.badgeClass}">
+										{eventMeta.label}
 									</span>
 								{/if}
 							</div>
@@ -765,7 +757,7 @@
 				{#if gapMs !== null}
 					<div class="ml-7 mt-1.5 flex items-center gap-1.5 text-[10px] text-muted-foreground">
 						<span class="rounded bg-muted px-1.5 py-0.5 font-mono font-medium">+{formatDurationGap(gapMs)}</span>
-						<span>since previous {filterMode === 'portal_checks' ? 'check' : 'visit'}</span>
+						<span>since previous {filterMode === 'actions' ? 'action' : 'visit'}</span>
 					</div>
 				{/if}
 			</div>

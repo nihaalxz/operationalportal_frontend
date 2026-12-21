@@ -12,6 +12,7 @@ export interface ViewHistoryQueryParams {
   serviceType?: string;
   role?: string;
   viewerUserId?: number | string;
+  eventType?: string;
   search?: string;
   fromDate?: string;
   toDate?: string;
@@ -60,6 +61,7 @@ function buildQueryString(params: ViewHistoryQueryParams): string {
   if (params.serviceType) query.set('serviceType', params.serviceType);
   if (params.role) query.set('role', params.role);
   if (params.viewerUserId) query.set('viewerUserId', String(params.viewerUserId));
+  if (params.eventType) query.set('eventType', params.eventType);
   if (params.search?.trim()) query.set('search', params.search.trim());
   if (params.fromDate) query.set('fromDate', params.fromDate);
   if (params.toDate) query.set('toDate', params.toDate);
