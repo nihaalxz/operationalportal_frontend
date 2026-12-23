@@ -17,6 +17,7 @@
 	import Users from '@lucide/svelte/icons/users';
 	import Ban from '@lucide/svelte/icons/ban';
 	import Eye from '@lucide/svelte/icons/eye';
+	import Bot from '@lucide/svelte/icons/bot';
 	import Mail from '@lucide/svelte/icons/mail';
 	import CalendarOff from '@lucide/svelte/icons/calendar-off';
 	import User from '@lucide/svelte/icons/user';
@@ -77,6 +78,13 @@
 				href: '/view-history',
 				label: 'View History',
 				icon: Eye,
+				adminOnly: true,
+				receptionistAllowed: false
+			},
+			{
+				href: '/ai-agent',
+				label: 'AI Agent',
+				icon: Bot,
 				adminOnly: true,
 				receptionistAllowed: false
 			},
