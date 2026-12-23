@@ -136,3 +136,100 @@ export async function getVisaAgentActions(params: {
     }
   });
 }
+
+export interface SystemTrackedVisaCounts {
+  totalBahrainCount: number;
+  dueNowCount: number;
+  monitoringActiveCount: number;
+  awaitingPrintCount: number;
+  printedCount: number;
+  rejectedCount: number;
+  manualReviewCount: number;
+}
+
+export interface SystemTrackedVisaItem {
+  entityId: number;
+  documentNumber?: string | null;
+  salesmanName?: string | null;
+  headName?: string | null;
+  visaPackName?: string | null;
+  applicantNames?: string | null;
+  applicantCount: number;
+  govtTrackingId?: string | null;
+  processingStatus: string;
+  paymentStatus: string;
+  governmentStatus: string;
+  governmentStatusSource?: string | null;
+  assignedOperatorName?: string | null;
+  monitoringEnabled: boolean;
+  requiresManualReview: boolean;
+  consecutiveFailures: number;
+  isDueNow: boolean;
+  lastAttemptAtUtc?: string | null;
+  lastSuccessfulCheckAtUtc?: string | null;
+  nextCheckAtUtc?: string | null;
+  createdAtUtc?: string | null;
+}
+
+export interface SystemTrackedVisaListResponse {
+  items: SystemTrackedVisaItem[];
+  totalCount: number;
+  page: number;
+  pageSize: number;
+  totalPages: number;
+  counts: SystemTrackedVisaCounts;
+}
+
+export interface VisaPortalSyncItemResult {
+  entityId: number;
+  documentNumber?: string | null;
+  outcome: string;
+  detectedGovernmentStatus?: string | null;
+  appliedProcessingStatus?: string | null;
+  message: string;
+}
+
+export interface VisaPortalSyncBatchResult {
+  success: boolean;
+  dueCount: number;
+  processedCount: number;
+  approvedCount: number;
+  rejectedCount: number;
+  movedToGovtProcessingCount: number;
+  manualReviewCount: number;
+  stoppedEarlyDueToPortalLimit: boolean;
+  message: string;
+  items: VisaPortalSyncItemResult[];
+}
+
+export async function getSystemTrackedVisas(params: {
+  filter?: string;
+  search?: string;
+  page?: number;
+  pageSize?: number;
+} = {}): Promise<SystemTrackedVisaListResponse> {
+  return apiFetch<SystemTrackedVisaListResponse>('/api/visa-agent/portal-sync/visas', {
+    noCache: true,
+    params: {
+      filter: params.filter || undefined,
+      search: params.search || undefined,
+      page: params.page ?? 1,
+      pageSize: params.pageSize ?? 20
+    }
+  });
+}
+
+export async function runPortalSyncBatch(maxBatchSize?: number): Promise<VisaPortalSyncBatchResult> {
+  return apiFetch<VisaPortalSyncBatchResult>('/api/visa-agent/portal-sync/run', {
+    method: 'POST',
+    noCache: true,
+    params: maxBatchSize ? { maxBatchSize } : undefined
+  });
+}
+
+export async function syncSingleVisa(visaId: number): Promise<VisaPortalSyncItemResult> {
+  return apiFetch<VisaPortalSyncItemResult>(`/api/visa-agent/visas/${visaId}/sync-check`, {
+    method: 'POST',
+    noCache: true
+  });
+}
