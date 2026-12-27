@@ -120,7 +120,7 @@
 	let stats = $state<VisaAgentStatisticsResponse | null>(null);
 	let savedSettings = $state<VisaAgentSettingsResponse | null>(null);
 	let settingsForm = $state<UpdateVisaAgentSettingsRequest>({ ...DEFAULT_SETTINGS_FORM });
-	let manualBatchOverride = $state<string>('');
+	let manualBatchOverride = $state<string | number | null>('');
 
 	let trackedItems = $state<SystemTrackedVisaItem[]>([]);
 	let trackedCounts = $state<SystemTrackedVisaCounts>({
@@ -177,8 +177,9 @@
 	}
 
 	function resolveFailureReason(item: SystemTrackedVisaItem): string {
-		if (item.lastFailureMessage?.trim()) return item.lastFailureMessage.trim();
-		const govRef = (item.govtTrackingId ?? '').trim();
+		const failureMsg = String(item.lastFailureMessage ?? '').trim();
+		if (failureMsg) return failureMsg;
+		const govRef = String(item.govtTrackingId ?? '').trim();
 		if (!govRef) {
 			return 'Missing Bahrain Government Application Number. Open the booking and enter the numeric Gov Ref.';
 		}
@@ -305,7 +306,7 @@
 	}
 
 	function formatWebsiteStatus(status?: string | null): { label: string; variant: 'default' | 'secondary' | 'destructive' | 'outline' } {
-		const raw = (status ?? '').trim();
+		const raw = String(status ?? '').trim();
 		const norm = raw.toLowerCase();
 		if (!raw || norm === 'unknown') return { label: 'Not checked yet', variant: 'outline' };
 		if (norm === 'printed') return { label: 'Printed', variant: 'default' };
@@ -408,7 +409,7 @@
 		if (!Number.isFinite(f.monitoringMaxRetries) || f.monitoringMaxRetries < 0 || f.monitoringMaxRetries > 10) {
 			return 'Retry limit must be between 0 and 10.';
 		}
-		if (f.portalSyncEnabled && scheduledTurnOffBahrainInput.trim()) {
+		if (f.portalSyncEnabled && String(scheduledTurnOffBahrainInput ?? '').trim()) {
 			const turnOffUtc = bahrainInputToUtcIso(scheduledTurnOffBahrainInput);
 			if (!turnOffUtc || new Date(turnOffUtc).getTime() <= Date.now()) {
 				return 'Scheduled turn-off date and time must be in the future (Bahrain time).';
@@ -434,7 +435,7 @@
 				getVisaAgentSettings(),
 				getSystemTrackedVisas({
 					filter: trackedFilter,
-					search: trackedSearch.trim(),
+					search: String(trackedSearch ?? '').trim(),
 					page: trackedPage,
 					pageSize: trackedPageSize
 				}),
@@ -555,9 +556,10 @@
 		errorMsg = '';
 		syncMessage = '';
 		try {
-			const parsedOverride = Number(manualBatchOverride);
+			const rawOverride = String(manualBatchOverride ?? '').trim();
+			const parsedOverride = Number(rawOverride);
 			const batchOverride =
-				manualBatchOverride.trim() !== '' && Number.isFinite(parsedOverride) && parsedOverride >= 1
+				rawOverride !== '' && Number.isFinite(parsedOverride) && parsedOverride >= 1
 					? Math.min(100, Math.round(parsedOverride))
 					: undefined;
 			const res: VisaPortalSyncBatchResult = await runPortalSyncBatch(batchOverride);
