@@ -122,9 +122,9 @@
 				filled.push('Last Name');
 			}
 			if (filled.length > 0) {
-				scanPassportMessage = `Auto-filled from passport (${ocr?.engineUsed || 'Gemini OCR'}): ${filled.join(', ')}. Verify and click Save.`;
+				scanPassportMessage = `Auto-filled from passport: ${filled.join(', ')}. Verify and click Save.`;
 			} else {
-				scanPassportMessage = `Passport scanned (${ocr?.engineUsed || 'Gemini OCR'}): no missing DOB, Nationality, or Passport No needed updating.`;
+				scanPassportMessage = `Passport scanned: no missing DOB, Nationality, or Passport No needed updating.`;
 			}
 		} catch (err: any) {
 			editApplicantError = err?.detail || err?.message || 'Failed to scan uploaded passport.';
