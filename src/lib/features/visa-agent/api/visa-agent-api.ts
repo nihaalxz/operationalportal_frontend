@@ -12,6 +12,72 @@ export interface VisaAgentMonitoringConfigSummary {
   timeoutSeconds: number;
   contextLength: number;
   maxConcurrentRequests: number;
+  portalSyncEnabled?: boolean;
+  portalSyncPollIntervalMinutes?: number;
+  portalSyncCooldownMinutes?: number;
+  portalSyncBatchSize?: number;
+  portalSyncDelayMs?: number;
+  liveCheckerTimeoutSeconds?: number;
+  autoMoveToGovtProcessing?: boolean;
+  autoApplyApproval?: boolean;
+  autoApplyPrinted?: boolean;
+  autoApplyRejection?: boolean;
+}
+
+export interface VisaAgentSettingsResponse {
+  portalSyncEnabled: boolean;
+  pollIntervalMinutes: number;
+  perVisaCooldownMinutes: number;
+  batchSize: number;
+  delayBetweenChecksMs: number;
+  liveCheckerTimeoutSeconds: number;
+  autoMoveToGovtProcessing: boolean;
+  autoApplyApproval: boolean;
+  autoApplyPrinted: boolean;
+  autoApplyRejection: boolean;
+  agentEnabled: boolean;
+  ollamaTimeoutSeconds: number;
+  ollamaContextLength: number;
+  ollamaMaxConcurrentRequests: number;
+  monitoringMaxRetries: number;
+  isCustomized: boolean;
+  updatedAtUtc?: string | null;
+  updatedByUserId?: number | null;
+  scheduledTurnOffAtUtc?: string | null;
+  dailyQuietHoursEnabled?: boolean;
+  quietHoursStartBahrain?: string | null;
+  quietHoursEndBahrain?: string | null;
+  isCurrentlyInQuietHours?: boolean;
+  quietHoursResumeAtUtc?: string | null;
+  isEffectivelyPaused?: boolean;
+}
+
+export interface UpdateVisaTrackingStateRequest {
+  enabled: boolean;
+  scheduledTurnOffAtUtc?: string | null;
+  preserveScheduledTurnOff?: boolean;
+}
+
+export interface UpdateVisaAgentSettingsRequest {
+  portalSyncEnabled: boolean;
+  pollIntervalMinutes: number;
+  perVisaCooldownMinutes: number;
+  batchSize: number;
+  delayBetweenChecksMs: number;
+  liveCheckerTimeoutSeconds: number;
+  autoMoveToGovtProcessing: boolean;
+  autoApplyApproval: boolean;
+  autoApplyPrinted: boolean;
+  autoApplyRejection: boolean;
+  agentEnabled: boolean;
+  ollamaTimeoutSeconds: number;
+  ollamaContextLength: number;
+  ollamaMaxConcurrentRequests: number;
+  monitoringMaxRetries: number;
+  scheduledTurnOffAtUtc?: string | null;
+  dailyQuietHoursEnabled?: boolean;
+  quietHoursStartBahrain?: string | null;
+  quietHoursEndBahrain?: string | null;
 }
 
 export interface VisaAgentHealthResponse {
@@ -145,6 +211,7 @@ export interface SystemTrackedVisaCounts {
   printedCount: number;
   rejectedCount: number;
   manualReviewCount: number;
+  missingDetailsCount?: number;
 }
 
 export interface SystemTrackedVisaItem {
@@ -169,6 +236,8 @@ export interface SystemTrackedVisaItem {
   lastSuccessfulCheckAtUtc?: string | null;
   nextCheckAtUtc?: string | null;
   createdAtUtc?: string | null;
+  lastFailureOutcome?: string | null;
+  lastFailureMessage?: string | null;
 }
 
 export interface SystemTrackedVisaListResponse {
@@ -230,6 +299,39 @@ export async function runPortalSyncBatch(maxBatchSize?: number): Promise<VisaPor
 export async function syncSingleVisa(visaId: number): Promise<VisaPortalSyncItemResult> {
   return apiFetch<VisaPortalSyncItemResult>(`/api/visa-agent/visas/${visaId}/sync-check`, {
     method: 'POST',
+    noCache: true
+  });
+}
+
+export async function getVisaAgentSettings(): Promise<VisaAgentSettingsResponse> {
+  return apiFetch<VisaAgentSettingsResponse>('/api/visa-agent/settings', { noCache: true });
+}
+
+export async function updateVisaAgentSettings(
+  payload: UpdateVisaAgentSettingsRequest
+): Promise<VisaAgentSettingsResponse> {
+  return apiFetch<VisaAgentSettingsResponse>('/api/visa-agent/settings', {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+    noCache: true
+  });
+}
+
+export async function resetVisaAgentSettings(): Promise<VisaAgentSettingsResponse> {
+  return apiFetch<VisaAgentSettingsResponse>('/api/visa-agent/settings/reset', {
+    method: 'POST',
+    noCache: true
+  });
+}
+
+export async function updateVisaTrackingState(
+  payload: UpdateVisaTrackingStateRequest
+): Promise<VisaAgentSettingsResponse> {
+  return apiFetch<VisaAgentSettingsResponse>('/api/visa-agent/settings/tracking-state', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
     noCache: true
   });
 }

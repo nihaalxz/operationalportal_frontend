@@ -66,6 +66,9 @@
 	});
 	let editApplicantError = $state('');
 	let isSavingApplicant = $state(false);
+	let resetNextCheckOnSave = $state(true);
+	let isScanningPassport = $state(false);
+	let scanPassportMessage = $state('');
 
 	function openEditApplicantModal(applicant: any) {
 		editingApplicant = applicant;
@@ -82,7 +85,52 @@
 			passportCopy: applicant.passportCopy || ''
 		};
 		editApplicantError = '';
+		scanPassportMessage = '';
+		resetNextCheckOnSave = true;
+		isScanningPassport = false;
 		showEditApplicantModal = true;
+	}
+
+	async function scanUploadedPassport() {
+		if (!editApplicantForm.id || isScanningPassport) return;
+		isScanningPassport = true;
+		editApplicantError = '';
+		scanPassportMessage = '';
+		try {
+			const ocr = await apiFetch<any>(`/api/visas/applicants/${editApplicantForm.id}/scan-passport`, {
+				method: 'POST'
+			});
+			const filled: string[] = [];
+			if (!editApplicantForm.dob?.trim() && ocr?.dateOfBirth) {
+				editApplicantForm.dob = String(ocr.dateOfBirth).slice(0, 10);
+				filled.push('Date of Birth');
+			}
+			if (!editApplicantForm.nationality?.trim() && ocr?.nationality) {
+				editApplicantForm.nationality = String(ocr.nationality).trim();
+				filled.push('Nationality');
+			}
+			if (!editApplicantForm.passportNo?.trim() && ocr?.passportNumber) {
+				editApplicantForm.passportNo = String(ocr.passportNumber).trim().toUpperCase();
+				filled.push('Passport No');
+			}
+			if (!editApplicantForm.fName?.trim() && ocr?.firstName) {
+				editApplicantForm.fName = String(ocr.firstName).trim();
+				filled.push('First Name');
+			}
+			if (!editApplicantForm.lName?.trim() && ocr?.lastName) {
+				editApplicantForm.lName = String(ocr.lastName).trim();
+				filled.push('Last Name');
+			}
+			if (filled.length > 0) {
+				scanPassportMessage = `Auto-filled from passport (${ocr?.engineUsed || 'Gemini OCR'}): ${filled.join(', ')}. Verify and click Save.`;
+			} else {
+				scanPassportMessage = `Passport scanned (${ocr?.engineUsed || 'Gemini OCR'}): no missing DOB, Nationality, or Passport No needed updating.`;
+			}
+		} catch (err: any) {
+			editApplicantError = err?.detail || err?.message || 'Failed to scan uploaded passport.';
+		} finally {
+			isScanningPassport = false;
+		}
 	}
 
 	async function submitEditApplicant(e: Event) {
@@ -91,7 +139,10 @@
 		isSavingApplicant = true;
 		editApplicantError = '';
 		try {
-			await apiFetch(`/api/visas/applicants/${editApplicantForm.id}`, {
+			const qs = new URLSearchParams();
+			if (visaId) qs.set('visaId', String(visaId));
+			qs.set('resetNextCheck', resetNextCheckOnSave ? 'true' : 'false');
+			await apiFetch(`/api/visas/applicants/${editApplicantForm.id}?${qs.toString()}`, {
 				method: 'PUT',
 				headers: { 'Content-Type': 'application/json' },
 				body: JSON.stringify({
@@ -108,7 +159,7 @@
 			showEditApplicantModal = false;
 			await load();
 		} catch (err: any) {
-			editApplicantError = err.message || 'Failed to update applicant details.';
+			editApplicantError = err?.detail || err?.message || 'Failed to update applicant details.';
 		} finally {
 			isSavingApplicant = false;
 		}
@@ -1979,12 +2030,26 @@
 				{/if}
 
 				{#if editApplicantForm.passportCopy}
-					<div class="flex items-center justify-between p-3 bg-primary/5 border border-primary/20 rounded-lg">
+					<div class="flex flex-wrap items-center justify-between gap-2 p-3 bg-primary/5 border border-primary/20 rounded-lg">
 						<div class="flex items-center gap-2 text-foreground font-semibold text-xs">
 							<svg class="w-4 h-4 text-primary" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
 							<span>Uploaded Passport Document</span>
 						</div>
-						<div class="flex items-center gap-2">
+						<div class="flex flex-wrap items-center gap-2">
+							<button
+								type="button"
+								onclick={scanUploadedPassport}
+								disabled={isScanningPassport || isSavingApplicant}
+								class="inline-flex items-center gap-1.5 text-[11px] font-semibold text-violet-700 dark:text-violet-300 bg-violet-500/10 hover:bg-violet-500/20 border border-violet-500/30 px-2.5 py-1 rounded-md transition-colors cursor-pointer disabled:opacity-50"
+							>
+								{#if isScanningPassport}
+									<svg class="w-3 h-3 animate-spin" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4" class="opacity-25"/><path fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" class="opacity-75"/></svg>
+									<span>Scanning...</span>
+								{:else}
+									<svg class="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M3 7V5a2 2 0 012-2h2M17 3h2a2 2 0 012 2v2M21 17v2a2 2 0 01-2 2h-2M7 21H5a2 2 0 01-2-2v-2M7 12h10"/></svg>
+									<span>Scan Uploaded Passport</span>
+								{/if}
+							</button>
 							<a
 								href={getFileUrl(editApplicantForm.passportCopy)}
 								target="_blank"
@@ -2003,6 +2068,12 @@
 								<span>Download</span>
 							</button>
 						</div>
+					</div>
+				{/if}
+
+				{#if scanPassportMessage}
+					<div class="p-3 rounded-lg bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 text-xs font-medium border border-emerald-500/25">
+						{scanPassportMessage}
 					</div>
 				{/if}
 
@@ -2100,6 +2171,15 @@
 						/>
 					</div>
 				</div>
+
+				<label class="flex items-center gap-2 rounded-lg border border-border bg-muted/30 px-3 py-2 text-xs text-foreground cursor-pointer select-none">
+					<input
+						type="checkbox"
+						bind:checked={resetNextCheckOnSave}
+						class="h-3.5 w-3.5 rounded border-border accent-primary"
+					/>
+					<span><strong>Reset Next Check</strong> — clear failure cooldown so automatic Bahrain tracker re-checks immediately</span>
+				</label>
 
 				<div class="flex items-center justify-end gap-3 pt-3 border-t border-border">
 					<button
