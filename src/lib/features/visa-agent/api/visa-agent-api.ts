@@ -247,6 +247,7 @@ export interface SystemTrackedVisaListResponse {
   pageSize: number;
   totalPages: number;
   counts: SystemTrackedVisaCounts;
+  salesmen?: string[];
 }
 
 export interface VisaPortalSyncItemResult {
@@ -274,6 +275,7 @@ export interface VisaPortalSyncBatchResult {
 export async function getSystemTrackedVisas(params: {
   filter?: string;
   search?: string;
+  salesman?: string;
   page?: number;
   pageSize?: number;
 } = {}): Promise<SystemTrackedVisaListResponse> {
@@ -282,6 +284,7 @@ export async function getSystemTrackedVisas(params: {
     params: {
       filter: params.filter || undefined,
       search: params.search || undefined,
+      salesman: params.salesman || undefined,
       page: params.page ?? 1,
       pageSize: params.pageSize ?? 20
     }

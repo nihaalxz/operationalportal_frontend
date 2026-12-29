@@ -138,6 +138,8 @@
 	let trackedPageSize = $state(20);
 	let trackedFilter = $state('all');
 	let trackedSearch = $state('');
+	let trackedSalesman = $state('');
+	let availableSalesmen = $state<string[]>([]);
 	let trackedLoading = $state(false);
 
 	let runs = $state<VisaAgentRunItem[]>([]);
@@ -436,6 +438,7 @@
 				getSystemTrackedVisas({
 					filter: trackedFilter,
 					search: String(trackedSearch ?? '').trim(),
+					salesman: trackedSalesman || undefined,
 					page: trackedPage,
 					pageSize: trackedPageSize
 				}),
@@ -447,6 +450,9 @@
 			trackedItems = trackedRes.items;
 			trackedTotal = trackedRes.totalCount;
 			trackedCounts = trackedRes.counts;
+			if (Array.isArray(trackedRes.salesmen)) {
+				availableSalesmen = trackedRes.salesmen;
+			}
 			runs = runsRes.items;
 			runsTotal = runsRes.totalCount;
 			actions = actionsRes.items;
@@ -538,12 +544,16 @@
 			const res = await getSystemTrackedVisas({
 				filter: trackedFilter,
 				search: trackedSearch.trim(),
+				salesman: trackedSalesman || undefined,
 				page: trackedPage,
 				pageSize: trackedPageSize
 			});
 			trackedItems = res.items;
 			trackedTotal = res.totalCount;
 			trackedCounts = res.counts;
+			if (Array.isArray(res.salesmen)) {
+				availableSalesmen = res.salesmen;
+			}
 		} catch (err: any) {
 			errorMsg = err?.detail || err?.message || 'Could not load Bahrain visas.';
 		} finally {
@@ -591,6 +601,12 @@
 
 	function selectTrackedFilter(nextFilter: string) {
 		trackedFilter = nextFilter;
+		trackedPage = 1;
+		loadTrackedVisas();
+	}
+
+	function selectTrackedSalesman(nextSalesman: string) {
+		trackedSalesman = nextSalesman;
 		trackedPage = 1;
 		loadTrackedVisas();
 	}
@@ -898,6 +914,18 @@
 								<option value="rejected">Rejected ({trackedCounts.rejectedCount})</option>
 								<option value="missing">Missing Details ({trackedCounts.missingDetailsCount ?? 0})</option>
 								<option value="failed">Needs Staff Check ({trackedCounts.manualReviewCount})</option>
+							</select>
+
+							<select
+								aria-label="Filter visas by salesman"
+								value={trackedSalesman}
+								onchange={(e) => selectTrackedSalesman((e.currentTarget as HTMLSelectElement).value)}
+								class="h-8 max-w-48 rounded-md border border-input bg-background px-2.5 text-xs"
+							>
+								<option value="">All Salesmen ({availableSalesmen.length})</option>
+								{#each availableSalesmen as salesmanName (salesmanName)}
+									<option value={salesmanName}>{salesmanName}</option>
+								{/each}
 							</select>
 
 							<div class="flex items-center gap-1.5">
