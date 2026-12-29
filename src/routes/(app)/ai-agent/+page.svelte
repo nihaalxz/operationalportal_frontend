@@ -832,8 +832,8 @@
 			<!-- Clean 3-Tab Workspace -->
 			<section aria-label="Bahrain Visa Workspace" class="rounded-xl border border-border bg-card">
 				<!-- Tab Navigation Bar -->
-				<div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3 border-b border-border px-5 py-3">
-					<div class="flex flex-wrap items-center gap-1.5" role="tablist" aria-label="Sections">
+				<div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 border-b border-border px-5 py-3">
+					<div class="flex flex-wrap items-center gap-1.5 shrink-0" role="tablist" aria-label="Sections">
 						<Button
 							type="button"
 							role="tab"
@@ -841,7 +841,7 @@
 							size="sm"
 							variant={activeTab === 'tracker' ? 'secondary' : 'ghost'}
 							onclick={() => (activeTab = 'tracker')}
-							class="text-xs cursor-pointer"
+							class="text-xs whitespace-nowrap cursor-pointer"
 						>
 							Visa List ({trackedCounts.totalBahrainCount})
 						</Button>
@@ -852,7 +852,7 @@
 							size="sm"
 							variant={activeTab === 'runs' ? 'secondary' : 'ghost'}
 							onclick={() => (activeTab = 'runs')}
-							class="text-xs cursor-pointer"
+							class="text-xs whitespace-nowrap cursor-pointer"
 						>
 							Check History ({runsTotal})
 						</Button>
@@ -863,7 +863,7 @@
 							size="sm"
 							variant={activeTab === 'settings' ? 'secondary' : 'ghost'}
 							onclick={() => (activeTab = 'settings')}
-							class="text-xs cursor-pointer"
+							class="text-xs whitespace-nowrap cursor-pointer"
 						>
 							Settings
 							{#if isSettingsDirty}
@@ -878,89 +878,47 @@
 								size="sm"
 								variant={activeTab === 'actions' ? 'secondary' : 'ghost'}
 								onclick={() => (activeTab = 'actions')}
-								class="text-xs cursor-pointer"
+								class="text-xs whitespace-nowrap cursor-pointer"
 							>
 								AI Suggestions ({actionsTotal})
 							</Button>
 						{/if}
 					</div>
 
-					<!-- Context-Specific Controls -->
+					<!-- Primary Action / Tab Header Control -->
 					{#if activeTab === 'tracker'}
-						<div class="flex flex-wrap items-center gap-2 text-xs">
-							<div class="relative">
-								<Search class="h-3.5 w-3.5 text-slate-500 dark:text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-								<input
-									type="text"
-									aria-label="Search Bahrain visas"
-									placeholder="Search ref #, name, or passport..."
-									bind:value={trackedSearch}
-									onkeydown={(e) => { if (e.key === 'Enter') { trackedPage = 1; loadTrackedVisas(); } }}
-									class="h-8 w-52 sm:w-56 rounded-md border border-input bg-background pl-8 pr-2.5 text-xs"
-								/>
-							</div>
-
-							<select
-								aria-label="Filter visas by status"
-								value={trackedFilter}
-								onchange={(e) => selectTrackedFilter((e.currentTarget as HTMLSelectElement).value)}
-								class="h-8 rounded-md border border-input bg-background px-2.5 text-xs"
+						<div class="flex flex-wrap items-center gap-2 text-xs shrink-0">
+							<label for="manualBatchInput" class="text-xs text-slate-600 dark:text-slate-300 whitespace-nowrap">
+								How many:
+							</label>
+							<input
+								id="manualBatchInput"
+								type="number"
+								min="1"
+								max="100"
+								aria-label="How many visas to check right now"
+								placeholder={String(savedSettings.batchSize)}
+								bind:value={manualBatchOverride}
+								class="h-8 w-16 rounded-md border border-input bg-background px-2 text-xs text-center tabular-nums"
+							/>
+							<Button
+								type="button"
+								size="sm"
+								onclick={handleRunSyncBatch}
+								disabled={syncingBatch || syncingRowId !== null}
+								class="h-8 text-xs gap-1.5 whitespace-nowrap cursor-pointer"
 							>
-								<option value="all">All Visas ({trackedCounts.totalBahrainCount})</option>
-								<option value="due">Ready to Check Now ({trackedCounts.dueNowCount})</option>
-								<option value="monitoring">Still In Progress ({trackedCounts.monitoringActiveCount})</option>
-								<option value="approved">Approved — Waiting Print ({trackedCounts.awaitingPrintCount})</option>
-								<option value="printed">Printed &amp; Done ({trackedCounts.printedCount})</option>
-								<option value="rejected">Rejected ({trackedCounts.rejectedCount})</option>
-								<option value="missing">Missing Details ({trackedCounts.missingDetailsCount ?? 0})</option>
-								<option value="failed">Needs Staff Check ({trackedCounts.manualReviewCount})</option>
-							</select>
-
-							<select
-								aria-label="Filter visas by salesman"
-								value={trackedSalesman}
-								onchange={(e) => selectTrackedSalesman((e.currentTarget as HTMLSelectElement).value)}
-								class="h-8 max-w-48 rounded-md border border-input bg-background px-2.5 text-xs"
-							>
-								<option value="">All Salesmen ({availableSalesmen.length})</option>
-								{#each availableSalesmen as salesmanName (salesmanName)}
-									<option value={salesmanName}>{salesmanName}</option>
-								{/each}
-							</select>
-
-							<div class="flex items-center gap-1.5">
-								<label for="manualBatchInput" class="text-xs text-slate-600 dark:text-slate-300 whitespace-nowrap">
-									How many:
-								</label>
-								<input
-									id="manualBatchInput"
-									type="number"
-									min="1"
-									max="100"
-									aria-label="How many visas to check right now"
-									placeholder={String(savedSettings.batchSize)}
-									bind:value={manualBatchOverride}
-									class="h-8 w-16 rounded-md border border-input bg-background px-2 text-xs text-center tabular-nums"
-								/>
-								<Button
-									type="button"
-									size="sm"
-									onclick={handleRunSyncBatch}
-									disabled={syncingBatch || syncingRowId !== null}
-									class="h-8 text-xs gap-1.5 cursor-pointer"
-								>
-									{#if syncingBatch}
-										<Loader2 class="h-3.5 w-3.5 animate-spin" />
-										<span>Checking...</span>
-									{:else}
-										<Play class="h-3.5 w-3.5" />
-										<span>Check Waiting Visas</span>
-									{/if}
-								</Button>
-							</div>
+								{#if syncingBatch}
+									<Loader2 class="h-3.5 w-3.5 animate-spin" />
+									<span>Checking...</span>
+								{:else}
+									<Play class="h-3.5 w-3.5" />
+									<span>Check Waiting Visas</span>
+								{/if}
+							</Button>
 						</div>
 					{:else if activeTab === 'runs'}
-						<div class="flex items-center gap-2 text-xs">
+						<div class="flex items-center gap-2 text-xs shrink-0">
 							<select
 								aria-label="Filter check history by result"
 								bind:value={runsStatusFilter}
@@ -976,7 +934,7 @@
 							</select>
 						</div>
 					{:else if activeTab === 'actions'}
-						<div class="flex items-center gap-2 text-xs">
+						<div class="flex items-center gap-2 text-xs shrink-0">
 							<select
 								aria-label="Filter AI suggestions by status"
 								bind:value={actionsStatusFilter}
@@ -992,6 +950,53 @@
 						</div>
 					{/if}
 				</div>
+
+				{#if activeTab === 'tracker'}
+					<!-- Filter Bar -->
+					<div class="flex flex-col sm:flex-row sm:items-center gap-2.5 border-b border-border bg-muted/20 px-5 py-2.5 text-xs">
+						<div class="relative flex-1 min-w-0">
+							<Search class="h-3.5 w-3.5 text-slate-500 dark:text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+							<input
+								type="text"
+								aria-label="Search Bahrain visas"
+								placeholder="Search ref #, name, or passport..."
+								bind:value={trackedSearch}
+								onkeydown={(e) => { if (e.key === 'Enter') { trackedPage = 1; loadTrackedVisas(); } }}
+								class="h-8 w-full rounded-md border border-input bg-background pl-8 pr-2.5 text-xs"
+							/>
+						</div>
+
+						<div class="flex flex-wrap sm:flex-nowrap items-center gap-2 shrink-0">
+							<select
+								aria-label="Filter visas by status"
+								value={trackedFilter}
+								onchange={(e) => selectTrackedFilter((e.currentTarget as HTMLSelectElement).value)}
+								class="h-8 w-full sm:w-52 rounded-md border border-input bg-background px-2.5 text-xs"
+							>
+								<option value="all">All Visas ({trackedCounts.totalBahrainCount})</option>
+								<option value="due">Ready to Check Now ({trackedCounts.dueNowCount})</option>
+								<option value="monitoring">Still In Progress ({trackedCounts.monitoringActiveCount})</option>
+								<option value="approved">Approved — Waiting Print ({trackedCounts.awaitingPrintCount})</option>
+								<option value="printed">Printed &amp; Done ({trackedCounts.printedCount})</option>
+								<option value="rejected">Rejected ({trackedCounts.rejectedCount})</option>
+								<option value="missing">Missing Details ({trackedCounts.missingDetailsCount ?? 0})</option>
+								<option value="failed">Needs Staff Check ({trackedCounts.manualReviewCount})</option>
+							</select>
+
+							<select
+								aria-label="Filter visas by salesman"
+								value={trackedSalesman}
+								onchange={(e) => selectTrackedSalesman((e.currentTarget as HTMLSelectElement).value)}
+								class="h-8 w-full sm:w-48 rounded-md border border-input bg-background px-2.5 text-xs"
+							>
+								<option value="">All Salesmen ({availableSalesmen.length})</option>
+								{#each availableSalesmen as salesmanName (salesmanName)}
+									<option value={salesmanName}>{salesmanName}</option>
+								{/each}
+							</select>
+						</div>
+					</div>
+				{/if}
 
 				<!-- Tab Content -->
 				<div class="p-5">
