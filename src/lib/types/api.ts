@@ -163,10 +163,19 @@ export interface GovtFeeDetailResponse {
   supplierId?: number | null;
   supplier_id?: number | null;
   supplierName?: string | null;
+  sourceBankId?: number | null;
+  sourceBankName?: string | null;
   govt_fee_description?: string | null;
   accountsPaymentId?: number | null;
   accounts_payment_id?: number | null;
   createdAt?: string | null;
+}
+
+export interface OperationsBankOption {
+  id: number;
+  bankName: string;
+  accountNumber: string;
+  currentBalance: number;
 }
 
 export interface VisaApplicationDetailResponse {

@@ -6,7 +6,9 @@
 	import StatusBadge from '$lib/components/StatusBadge.svelte';
 	import LifecycleStepper, { type StepperStep } from '$lib/components/LifecycleStepper.svelte';
 	import SupplierSelect from '$lib/components/SupplierSelect.svelte';
-	import type { DealCancellationResponse, VisaApplicationDetailResponse } from '$lib/types/api';
+	import BankSelect from '$lib/components/BankSelect.svelte';
+	import BankCreditCard from '$lib/components/BankCreditCard.svelte';
+	import type { DealCancellationResponse, OperationsBankOption, VisaApplicationDetailResponse } from '$lib/types/api';
 	import { getFileUrl, getProcessingStatus } from '$lib/utils/status';
 	import { printInvoice } from '$lib/utils/print-invoice';
 	import { formatDate, formatDateTime, formatAmount, downloadFile } from '$lib/utils';
@@ -174,10 +176,12 @@
 
 	// Form parameters
 	let govApplicationNo = $state('');
-	let suppliers = $state<Array<{ id: number; name: string; code?: string; categories?: string[] }>>([]);
+	let suppliers = $state<Array<{ id: number; name: string; code?: string; isActive?: boolean; categories?: string[] }>>([]);
+	let operationsBanks = $state<OperationsBankOption[]>([]);
 	const filteredSuppliers = $derived.by(() => {
-		if (suppliers.length === 0) return [];
-		const matches = suppliers.filter((s) => {
+		const activeSuppliers = suppliers.filter((s) => s.isActive !== false);
+		if (activeSuppliers.length === 0) return [];
+		const matches = activeSuppliers.filter((s) => {
 			if (!s.categories || s.categories.length === 0) return true;
 			return s.categories.some((c) => {
 				const lower = c.toLowerCase();
@@ -191,17 +195,19 @@
 				);
 			});
 		});
-		const list = matches.length > 0 ? matches : suppliers;
+		const list = matches.length > 0 ? matches : activeSuppliers;
 		return [...list].sort((a, b) => (a.name || '').localeCompare(b.name || ''));
 	});
 
-	let govtFees = $state<Array<{ row_key?: string; supplier_id?: number; amount: number; transaction_no: string; govt_fee_description: string; payment_proof?: File; existing_payment_proof?: string }>>([
-		{ row_key: undefined, supplier_id: undefined, amount: 0, transaction_no: '', govt_fee_description: '' }
+	let govtFees = $state<Array<{ row_key?: string; payment_mode: 'supplier' | 'bank'; supplier_id?: number; source_bank_id?: number; amount?: number | null; transaction_no: string; govt_fee_description: string; payment_proof?: File; existing_payment_proof?: string }>>([
+		{ row_key: undefined, payment_mode: 'supplier', supplier_id: undefined, source_bank_id: undefined, amount: undefined, transaction_no: '', govt_fee_description: '' }
 	]);
-	
+
 	$effect(() => {
-		if (data?.supplierId && govtFees.length > 0 && !govtFees[0].supplier_id) {
-			govtFees[0].supplier_id = data.supplierId;
+		if (data?.supplierId && govtFees.length > 0 && govtFees[0].payment_mode === 'supplier' && !govtFees[0].supplier_id) {
+			if (suppliers.some((s) => s.id === data?.supplierId && s.isActive !== false)) {
+				govtFees[0].supplier_id = data.supplierId;
+			}
 		}
 	});
 	
@@ -282,23 +288,33 @@
 
 	async function loadSuppliers() {
 		try {
-			const directRes = await apiFetch<Array<{ id: number; name: string; code?: string; categories?: string[] }>>('/api/Supplier', {
+			const directRes = await apiFetch<Array<{ id: number; name: string; code?: string; isActive?: boolean; categories?: string[] }>>('/api/Supplier?activeOnly=true', {
 				baseUrl: ACCOUNTS_PORTAL_API_URL,
 				token: ''
 			});
 			if (directRes && directRes.length > 0) {
-				suppliers = directRes;
+				suppliers = directRes.filter((s) => s.isActive !== false);
 				return;
 			}
 		} catch { }
 
 		try {
-			const res = await apiFetch<Array<{ id: number; name: string; code?: string; categories?: string[] }>>('/api/suppliers');
+			const res = await apiFetch<Array<{ id: number; name: string; code?: string; isActive?: boolean; categories?: string[] }>>('/api/suppliers');
 			if (res && res.length > 0) {
-				suppliers = res;
+				suppliers = res.filter((s) => s.isActive !== false);
 			}
 		} catch (e) {
 			console.error('Failed to load suppliers', e);
+		}
+	}
+
+	async function loadOperationsBanks() {
+		try {
+			const res = await apiFetch<OperationsBankOption[]>('/api/banks/operations');
+			operationsBanks = Array.isArray(res) ? res : [];
+		} catch (e) {
+			console.error('Failed to load operations banks', e);
+			operationsBanks = [];
 		}
 	}
 
@@ -306,6 +322,7 @@
 		load();
 		if (!$isReceptionist) {
 			loadSuppliers();
+			loadOperationsBanks();
 		}
 		const timer = setInterval(() => {
 			nowMs = Date.now();
@@ -314,18 +331,53 @@
 	});
 
 	// API workflow calls
+	function createClientRowKey(): string {
+		if (typeof globalThis !== 'undefined' && globalThis.crypto && typeof globalThis.crypto.randomUUID === 'function') {
+			return globalThis.crypto.randomUUID();
+		}
+		return `rk-${Date.now()}-${Math.random().toString(16).slice(2, 10)}`;
+	}
+
 	async function submitProcess() {
+		if (isSubmitting) return;
 		const targetGovRef = govApplicationNo || data?.applicants?.[0]?.govtFeeReference || data?.documentNumber || 'N/A';
 
 		const initialFee = govtFees[0];
-		if (!initialFee || !initialFee.supplier_id) {
-			actionError = 'Please select a Supplier Partner for the initial government fee payment.';
+		if (!initialFee) {
+			actionError = 'Initial government fee entry is required.';
 			return;
 		}
-		const rawAmount = Number(initialFee.amount ?? 0);
+
+		if (initialFee.amount === null || initialFee.amount === undefined || (initialFee.amount as unknown) === '') {
+			actionError = 'Please enter the initial government fee amount.';
+			return;
+		}
+
+		const rawAmount = Number(initialFee.amount);
 		if (Number.isNaN(rawAmount) || rawAmount < 0) {
 			actionError = 'Initial government fee amount cannot be negative.';
 			return;
+		}
+
+		if (initialFee.payment_mode === 'bank') {
+			if (!initialFee.source_bank_id) {
+				actionError = 'Please select a Bank Account for immediate payment.';
+				return;
+			}
+			if (rawAmount <= 0) {
+				actionError = 'Amount must be greater than zero when paying directly from a Bank Account.';
+				return;
+			}
+			const selectedBank = operationsBanks.find((b) => b.id === initialFee.source_bank_id);
+			if (selectedBank && rawAmount > Number(selectedBank.currentBalance ?? 0)) {
+				actionError = `Insufficient balance in '${selectedBank.bankName}'. Available: ${Number(selectedBank.currentBalance ?? 0).toFixed(3)} BHD.`;
+				return;
+			}
+		} else {
+			if (!initialFee.supplier_id) {
+				actionError = 'Please select a Supplier Partner for the initial government fee payment.';
+				return;
+			}
 		}
 
 		isSubmitting = true;
@@ -338,8 +390,16 @@
 				if (fee.row_key) {
 					formData.append(`govt_fees[${index}][row_key]`, fee.row_key);
 				}
-				formData.append(`govt_fees[${index}][amount]`, fee.amount.toString());
-				if (fee.supplier_id) {
+				formData.append(`govt_fees[${index}][amount]`, String(fee.amount ?? 0));
+				if (fee.payment_mode === 'bank' && fee.source_bank_id) {
+					formData.append(`govt_fees[${index}][source_bank_id]`, fee.source_bank_id.toString());
+					formData.append(`govt_fees[${index}][pay_immediately_from_bank]`, 'true');
+					const foundBank = operationsBanks.find((b) => b.id === fee.source_bank_id);
+					if (foundBank?.bankName) {
+						formData.append(`govt_fees[${index}][source_bank_name]`, foundBank.bankName);
+						formData.append(`govt_fees[${index}][supplier_name]`, `Direct Bank - ${foundBank.bankName}`);
+					}
+				} else if (fee.supplier_id) {
 					formData.append(`govt_fees[${index}][supplier_id]`, fee.supplier_id.toString());
 					const found = suppliers.find((s) => s.id === fee.supplier_id);
 					if (found?.name) {
@@ -362,12 +422,12 @@
 			});
 
 			showProcessModal = false;
-			await load();
+			await Promise.all([load(), loadOperationsBanks()]);
 		} catch (err: any) {
 			const rawDetail = err.detail || err.message || '';
-			if (rawDetail.includes('already used') || rawDetail.includes('already exists')) {
+			if (rawDetail && !rawDetail.includes('Failed to update visa processing state') && !rawDetail.includes('Failed to update gov reference') && !rawDetail.includes('unexpected error')) {
 				actionError = rawDetail;
-			} else if (rawDetail.includes('Failed to update visa processing state') || rawDetail.includes('Failed to update gov reference') || rawDetail.includes('unexpected error') || err.status === 500) {
+			} else if (err.status === 500) {
 				actionError = `Government Application / Ref No '${targetGovRef}' is already used by another visa application.`;
 			} else {
 				actionError = rawDetail || 'Failed to update processing state.';
@@ -707,17 +767,25 @@
 			}
 			govApplicationNo = data.applicants[0]?.govtFeeReference ?? '';
 			const existingInitial = data.govtFees && data.govtFees.length > 0 ? data.govtFees[0] : null;
+			const existingBankId = (existingInitial as any)?.sourceBankId ?? undefined;
+			const existingSupplierId = (existingInitial as any)?.supplierId ?? data?.supplierId ?? undefined;
+			const activeSupplierMatch = existingSupplierId && suppliers.some((s) => s.id === existingSupplierId && s.isActive !== false)
+				? existingSupplierId
+				: undefined;
 			govtFees = [
 				{
-					row_key: (existingInitial as any)?.rowKey ?? (existingInitial as any)?.row_key ?? undefined,
-					supplier_id: (existingInitial as any)?.supplierId ?? data?.supplierId ?? undefined,
-					amount: existingInitial?.amount ?? 0,
+					row_key: (existingInitial as any)?.rowKey ?? (existingInitial as any)?.row_key ?? createClientRowKey(),
+					payment_mode: existingBankId ? 'bank' : 'supplier',
+					supplier_id: existingBankId ? undefined : activeSupplierMatch,
+					source_bank_id: existingBankId,
+					amount: existingInitial?.amount ?? undefined,
 					transaction_no: existingInitial?.paymentReference ?? (existingInitial as any)?.transaction_no ?? '',
 					govt_fee_description: existingInitial?.description ?? 'INITIAL PAYMENT',
 					existing_payment_proof: existingInitial?.paymentProof ?? undefined
 				}
 			];
 		}
+		void loadOperationsBanks();
 		showProcessModal = true;
 	}
 
@@ -1584,6 +1652,11 @@
 										{#if fee.description}
 											<p class="text-muted-foreground text-[11px]">{fee.description}</p>
 										{/if}
+										{#if fee.sourceBankName}
+											<p class="text-[11px] text-emerald-700 dark:text-emerald-400 font-semibold">Paid Direct from Bank: {fee.sourceBankName}</p>
+										{:else if fee.supplierName}
+											<p class="text-[11px] text-muted-foreground"><span class="font-semibold text-foreground">Supplier:</span> {fee.supplierName}</p>
+										{/if}
 										{#if fee.paymentReference || (fee as any).transaction_no}
 											<p class="text-[11px] font-mono text-muted-foreground"><span class="font-semibold text-foreground">Txn / Ref:</span> {fee.paymentReference || (fee as any).transaction_no}</p>
 										{/if}
@@ -1655,16 +1728,66 @@
 							<div class="flex justify-between items-center">
 								<span class="text-xs font-bold text-muted-foreground">Initial Payment Log</span>
 							</div>
-							
+
 							<div class="space-y-1">
-								<label for="fee-supplier-{index}" class="text-[10px] font-bold text-muted-foreground/80 uppercase">Supplier Partner *</label>
-								<SupplierSelect
-									id="fee-supplier-{index}"
-									bind:value={fee.supplier_id}
-									suppliers={filteredSuppliers}
-									placeholder="-- Select Visa Supplier --"
-								/>
+								<span class="text-[10px] font-bold text-muted-foreground/80 uppercase">Payment Source *</span>
+								<div class="grid grid-cols-2 gap-1.5 p-1 bg-background border border-border rounded-lg">
+									<button
+										type="button"
+										onclick={() => {
+											fee.payment_mode = 'supplier';
+											fee.source_bank_id = undefined;
+											actionError = '';
+										}}
+										class={`py-1.5 px-2.5 text-[11px] font-semibold rounded-md transition-colors cursor-pointer ${fee.payment_mode === 'supplier' ? 'bg-primary text-primary-foreground shadow-2xs' : 'text-muted-foreground hover:text-foreground'}`}
+									>
+										Supplier Partner
+									</button>
+									<button
+										type="button"
+										onclick={() => {
+											fee.payment_mode = 'bank';
+											fee.supplier_id = undefined;
+											actionError = '';
+										}}
+										class={`py-1.5 px-2.5 text-[11px] font-semibold rounded-md transition-colors cursor-pointer ${fee.payment_mode === 'bank' ? 'bg-primary text-primary-foreground shadow-2xs' : 'text-muted-foreground hover:text-foreground'}`}
+									>
+										Bank Account (Pay Now)
+									</button>
+								</div>
 							</div>
+
+							{#if fee.payment_mode === 'bank'}
+								{@const chosenBank = operationsBanks.find((b) => b.id === fee.source_bank_id)}
+								<div class="space-y-1">
+									<label for="fee-bank-{index}" class="text-[10px] font-bold text-muted-foreground/80 uppercase">Bank Account *</label>
+									<BankSelect
+										id="fee-bank-{index}"
+										bind:value={fee.source_bank_id}
+										banks={operationsBanks}
+										placeholder="-- Select Bank Account --"
+									/>
+									{#if operationsBanks.length === 0}
+										<p class="text-[10px] text-amber-600 dark:text-amber-400">
+											No bank accounts are marked for Operations Portal yet. Enable one in Accounts Portal → Bank Accounts.
+										</p>
+									{:else if chosenBank}
+										<div class="pt-2 flex justify-center">
+											<BankCreditCard bank={chosenBank} subtitle="pay" />
+										</div>
+									{/if}
+								</div>
+							{:else}
+								<div class="space-y-1">
+									<label for="fee-supplier-{index}" class="text-[10px] font-bold text-muted-foreground/80 uppercase">Supplier Partner *</label>
+									<SupplierSelect
+										id="fee-supplier-{index}"
+										bind:value={fee.supplier_id}
+										suppliers={filteredSuppliers}
+										placeholder="-- Select Visa Supplier --"
+									/>
+								</div>
+							{/if}
 
 							<div class="space-y-1">
 								<label for="fee-amount-{index}" class="text-[10px] font-bold text-muted-foreground/80 uppercase">Amount (BHD) *</label>

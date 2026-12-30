@@ -129,20 +129,20 @@
 
 	async function loadSuppliers() {
 		try {
-			const directRes = await apiFetch<Array<{ id: number; name: string; code?: string; categories?: string[] }>>('/api/Supplier', {
+			const directRes = await apiFetch<Array<{ id: number; name: string; code?: string; isActive?: boolean; categories?: string[] }>>('/api/Supplier?activeOnly=true', {
 				baseUrl: ACCOUNTS_PORTAL_API_URL,
 				token: ''
 			});
 			if (directRes && directRes.length > 0) {
-				suppliers = directRes;
+				suppliers = directRes.filter((s) => s.isActive !== false);
 				return;
 			}
 		} catch { }
 
 		try {
-			const res = await apiFetch<Array<{ id: number; name: string; code?: string; categories?: string[] }>>('/api/suppliers');
+			const res = await apiFetch<Array<{ id: number; name: string; code?: string; isActive?: boolean; categories?: string[] }>>('/api/suppliers');
 			if (res && res.length > 0) {
-				suppliers = res;
+				suppliers = res.filter((s) => s.isActive !== false);
 			}
 		} catch (e) {
 			console.error('Failed to load suppliers', e);
