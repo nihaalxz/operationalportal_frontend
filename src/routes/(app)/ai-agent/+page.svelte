@@ -131,7 +131,8 @@
 		printedCount: 0,
 		rejectedCount: 0,
 		manualReviewCount: 0,
-		missingDetailsCount: 0
+		missingDetailsCount: 0,
+		needsCorrectionCount: 0
 	});
 	let trackedTotal = $state(0);
 	let trackedPage = $state(1);
@@ -314,6 +315,7 @@
 		if (norm === 'printed') return { label: 'Printed', variant: 'default' };
 		if (norm === 'approved') return { label: 'Approved', variant: 'default' };
 		if (norm === 'rejected') return { label: 'Rejected', variant: 'destructive' };
+		if (norm === 'needs correction') return { label: 'Needs Correction', variant: 'destructive' };
 		if (norm === 'under review') return { label: 'Under Review', variant: 'secondary' };
 		return { label: raw, variant: 'outline' };
 	}
@@ -979,6 +981,7 @@
 								<option value="approved">Approved — Waiting Print ({trackedCounts.awaitingPrintCount})</option>
 								<option value="printed">Printed &amp; Done ({trackedCounts.printedCount})</option>
 								<option value="rejected">Rejected ({trackedCounts.rejectedCount})</option>
+								<option value="needs_correction">Needs Correction ({trackedCounts.needsCorrectionCount ?? 0})</option>
 								<option value="missing">Missing Details ({trackedCounts.missingDetailsCount ?? 0})</option>
 								<option value="failed">Needs Staff Check ({trackedCounts.manualReviewCount})</option>
 							</select>
@@ -1125,6 +1128,18 @@
 																class="inline-flex h-7 items-center gap-1 rounded-md border border-amber-500/40 bg-amber-500/10 px-2.5 text-xs font-medium text-amber-800 hover:bg-amber-500/20 dark:text-amber-200 transition-colors"
 															>
 																<span>Fix Details</span>
+																<ExternalLink class="h-3 w-3" />
+															</a>
+														{/if}
+														{#if item.governmentStatus.toLowerCase() === 'needs correction' || item.processingStatus.toLowerCase() === 'needs correction'}
+															<a
+																href="https://www.evisa.gov.bh/VISA/visaInput"
+																target="_blank"
+																rel="noopener noreferrer"
+																title="Open Bahrain eVisa portal to correct application"
+																class="inline-flex h-7 items-center gap-1 rounded-md border border-rose-500/40 bg-rose-500/10 px-2.5 text-xs font-medium text-rose-700 hover:bg-rose-500/20 dark:text-rose-300 transition-colors"
+															>
+																<span>Correct on Portal</span>
 																<ExternalLink class="h-3 w-3" />
 															</a>
 														{/if}

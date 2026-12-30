@@ -18,6 +18,7 @@ const PROCESSING_STATUS_MAP: Record<string, StatusConfig> = {
   processing: { label: 'Processing', variant: 'processing', ariaLabel: 'Status: Processing in progress' },
   operator_work_complete: { label: 'Operator Work Complete', variant: 'processing', ariaLabel: 'Status: Operator Work Complete' },
   govt_portal_processing: { label: 'Govt Portal Processing', variant: 'processing', ariaLabel: 'Status: Govt Portal Processing' },
+  needs_correction: { label: 'Needs Correction', variant: 'warning', ariaLabel: 'Status: Needs Correction' },
   document_update_requested: { label: 'Document Update Requested', variant: 'warning', ariaLabel: 'Status: Document Update Requested' },
   documents_resubmitted: { label: 'Documents Resubmitted', variant: 'warning', ariaLabel: 'Status: Documents Resubmitted' },
   approved: { label: 'Approved', variant: 'success', ariaLabel: 'Status: Approved' },

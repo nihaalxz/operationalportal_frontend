@@ -539,7 +539,8 @@
 	const normProcStatus = $derived(data ? data.processingStatus.trim().toLowerCase().replace(/_/g, ' ') : '');
 	const isOperatorWorkComplete = $derived(normProcStatus === 'operator work complete');
 	const isGovtPortalProcessing = $derived(normProcStatus === 'govt portal processing');
-	const canReceptionistDecide = $derived(isOperatorWorkComplete || isGovtPortalProcessing);
+	const isNeedsCorrection = $derived(normProcStatus === 'needs correction');
+	const canReceptionistDecide = $derived(isOperatorWorkComplete || isGovtPortalProcessing || isNeedsCorrection);
 	const nextPortalCheckMs = $derived(
 		data?.nextPortalCheckAtUtc ? new Date(data.nextPortalCheckAtUtc).getTime() : null
 	);
@@ -548,6 +549,7 @@
 	);
 	const canShowGovtPortalProcessingBtn = $derived(
 		isOperatorWorkComplete ||
+			isNeedsCorrection ||
 			(isGovtPortalProcessing &&
 				(nextPortalCheckMs !== null
 					? remainingPortalCheckMs === 0
@@ -579,6 +581,7 @@
 					'processing',
 					'operator work complete',
 					'govt portal processing',
+					'needs correction',
 					'reject pending',
 					'approved',
 					'rejected',
@@ -593,7 +596,7 @@
 	);
 	const isStep3Done = $derived(
 		data
-			? ['operator work complete', 'govt portal processing', 'reject pending', 'approved', 'rejected', 'completed', 'closed', 'deal cancelled'].includes(normProcStatus)
+			? ['operator work complete', 'govt portal processing', 'needs correction', 'reject pending', 'approved', 'rejected', 'completed', 'closed', 'deal cancelled'].includes(normProcStatus)
 			: false
 	);
 	const isStep3Active = $derived(data ? !isClosed && ['under review', 'processing'].includes(normProcStatus) : false);
@@ -657,11 +660,13 @@
 				? (isRejected ? 'Rejected' : 'Approved')
 				: isRejectPending
 					? 'Reject Pending (Accounts)'
-					: isGovtPortalProcessing
-						? 'Govt Portal Processing'
-						: isOperatorWorkComplete
-							? 'Awaiting Receptionist'
-							: 'Awaiting',
+					: isNeedsCorrection
+						? 'Needs Correction'
+						: isGovtPortalProcessing
+							? 'Govt Portal Processing'
+							: isOperatorWorkComplete
+								? 'Awaiting Receptionist'
+								: 'Awaiting',
 			isDone: isStep4Done,
 			isActive: !isClosed && (canReceptionistDecide || isRejectPending),
 			isRejected: isRejected

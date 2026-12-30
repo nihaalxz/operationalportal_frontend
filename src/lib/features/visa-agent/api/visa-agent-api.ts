@@ -212,6 +212,7 @@ export interface SystemTrackedVisaCounts {
   rejectedCount: number;
   manualReviewCount: number;
   missingDetailsCount?: number;
+  needsCorrectionCount?: number;
 }
 
 export interface SystemTrackedVisaItem {
