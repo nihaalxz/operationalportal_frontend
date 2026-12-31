@@ -29,6 +29,11 @@ export interface PendingQueueItem {
 	priority: 'High' | 'Normal' | 'Urgent';
 	waitingMinutes: number;
 	detailUrl: string;
+	narration?: string | null;
+	visaGroupId?: string | null;
+	groupTotalCount?: number | null;
+	groupSequence?: number | null;
+	isGroupVisa?: boolean;
 }
 
 export type ModuleTab = 'my' | 'team' | 'all';

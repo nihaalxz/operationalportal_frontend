@@ -244,7 +244,12 @@ export async function fetchPendingQueueItems(): Promise<{
 				createdAt: item.createdAt,
 				priority: determinePriority(item.payableAmount || 0, waitingMinutes),
 				waitingMinutes,
-				detailUrl: `/visas/${visaEntityId}`
+				detailUrl: `/visas/${visaEntityId}`,
+				narration: item.narration ?? null,
+				visaGroupId: item.visaGroupId ?? null,
+				groupTotalCount: item.groupTotalCount ?? null,
+				groupSequence: item.groupSequence ?? null,
+				isGroupVisa: Boolean(item.isGroupVisa) || (item.applicantCount || 1) > 1
 			});
 		}
 	}

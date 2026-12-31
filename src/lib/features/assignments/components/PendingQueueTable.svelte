@@ -3,6 +3,7 @@
 	import AssignmentBadge from './AssignmentBadge.svelte';
 	import StartProcessingButton from './StartProcessingButton.svelte';
 	import StatusBadge from '$lib/components/StatusBadge.svelte';
+	import GroupVisaBadge from '$lib/components/GroupVisaBadge.svelte';
 	import { formatAmount, formatDate } from '$lib/utils';
 	import type { PendingQueueItem } from '../types/assignment-types';
 	import { fetchWorkloadSummary, fetchOperatorsOverview, adminAssignOperation } from '../api/assignments-api';
@@ -200,7 +201,16 @@
 							</td>
 						{/if}
 						<td class="data-table__id">
-							<div class="font-mono text-xs font-semibold">{item.refNo}</div>
+							<div class="flex items-center gap-1.5 flex-wrap">
+								<span class="font-mono text-xs font-semibold">{item.refNo}</span>
+								{#if item.entityType === 'VISA'}
+									<GroupVisaBadge
+										isGroupVisa={item.isGroupVisa}
+										groupTotalCount={item.groupTotalCount}
+										groupSequence={item.groupSequence}
+									/>
+								{/if}
+							</div>
 							<div class="text-[11px] text-muted-foreground font-normal">{formatDate(item.createdAt)}</div>
 						</td>
 						<td class="data-table__primary">
@@ -216,7 +226,17 @@
 							<div class="font-medium text-foreground">{item.applicantFirstName || item.passenger || '—'}</div>
 						</td>
 						<td class="text-foreground">{item.country || item.destination}</td>
-						<td class="text-xs text-muted-foreground">{item.visaPackDetails || item.details}</td>
+						<td class="text-xs text-muted-foreground">
+							<div>{item.visaPackDetails || item.details}</div>
+							{#if item.narration}
+								<div
+									class="mt-1 inline-flex items-center gap-1 max-w-[230px] rounded px-1.5 py-0.5 text-[11px] font-medium bg-amber-500/12 text-amber-800 dark:text-amber-300 border border-amber-500/25 truncate"
+									title={item.narration}
+								>
+									Note: {item.narration}
+								</div>
+							{/if}
+						</td>
 						<td class="font-mono text-xs">{item.passportNo || '—'}</td>
 						<td>
 							<StatusBadge status={item.processingStatus} />
@@ -249,6 +269,8 @@
 										detailUrl={item.detailUrl}
 										isLimitReached={checkLimit(item.entityType).isLimitReached}
 										limitText={checkLimit(item.entityType).limitText}
+										isGroupVisa={Boolean(item.isGroupVisa)}
+										groupTotalCount={item.groupTotalCount ?? null}
 										onSuccess={() => { loadWorkload(); loadOperators(); if (onClaimSuccess) onClaimSuccess(); }}
 										onError={onClaimError}
 									/>
@@ -272,7 +294,16 @@
 							<AssignmentBadge type={item.entityType} />
 						{/if}
 						<div class="min-w-0">
-							<span class="mobile-card__id block truncate">{item.refNo}</span>
+							<div class="flex items-center gap-1.5 flex-wrap">
+								<span class="mobile-card__id block truncate">{item.refNo}</span>
+								{#if item.entityType === 'VISA'}
+									<GroupVisaBadge
+										isGroupVisa={item.isGroupVisa}
+										groupTotalCount={item.groupTotalCount}
+										groupSequence={item.groupSequence}
+									/>
+								{/if}
+							</div>
 							<span class="text-[10px] text-muted-foreground block font-normal">Submitted: {formatDate(item.createdAt)}</span>
 						</div>
 					</div>
@@ -296,6 +327,11 @@
 					{/if}
 				</div>
 				<p class="mobile-card__sub">{item.visaPackDetails || item.details}</p>
+				{#if item.narration}
+					<p class="text-xs bg-amber-500/10 border border-amber-500/25 text-amber-900 dark:text-amber-200 rounded-md px-2.5 py-1.5 mb-2 whitespace-pre-wrap">
+						<strong>Note:</strong> {item.narration}
+					</p>
+				{/if}
 				<div class="mobile-queue-card__footer">
 					{#if $isOperationalAdmin && operators.length > 0}
 						<div class="mobile-assign-row">
@@ -328,6 +364,8 @@
 							fullWidth={true}
 							isLimitReached={checkLimit(item.entityType).isLimitReached}
 							limitText={checkLimit(item.entityType).limitText}
+							isGroupVisa={Boolean(item.isGroupVisa)}
+							groupTotalCount={item.groupTotalCount ?? null}
 							onSuccess={() => { loadWorkload(); loadOperators(); if (onClaimSuccess) onClaimSuccess(); }}
 							onError={onClaimError}
 						/>

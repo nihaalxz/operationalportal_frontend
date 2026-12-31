@@ -28,6 +28,7 @@ export interface OperationalAssignmentResponse {
   lastModifiedByUserName: string;
   lastModifiedAt: string;
   remarks?: string | null;
+  groupClaimedAssignments?: OperationalAssignmentResponse[] | null;
 }
 
 export interface OperationalAssignmentHistoryResponse {
@@ -123,6 +124,11 @@ export interface VisaApplicationSummaryResponse {
   createdAt: string | null;
   updatedAt?: string | null;
   visaDocument?: string | null;
+  narration?: string | null;
+  visaGroupId?: string | null;
+  groupTotalCount?: number | null;
+  groupSequence?: number | null;
+  isGroupVisa?: boolean;
 }
 
 export interface VisaApplicantResponse {
@@ -178,6 +184,16 @@ export interface OperationsBankOption {
   currentBalance: number;
 }
 
+export interface VisaGroupSiblingResponse {
+  id: number;
+  documentNumber: string;
+  groupSequence?: number | null;
+  applicantName?: string | null;
+  passportNo?: string | null;
+  processingStatus: string;
+  payableAmount: number;
+}
+
 export interface VisaApplicationDetailResponse {
   id: number;
   documentNumber?: string | null;
@@ -217,6 +233,12 @@ export interface VisaApplicationDetailResponse {
   documentRequestNote?: string | null;
   paymentMethod?: string | null;
   paymentMode?: string | null;
+  narration?: string | null;
+  visaGroupId?: string | null;
+  groupTotalCount?: number | null;
+  groupSequence?: number | null;
+  isGroupVisa?: boolean;
+  groupSiblings?: VisaGroupSiblingResponse[];
   govtFees?: GovtFeeDetailResponse[];
   applicants: VisaApplicantResponse[];
 }

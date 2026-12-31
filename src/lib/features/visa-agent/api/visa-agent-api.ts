@@ -239,6 +239,10 @@ export interface SystemTrackedVisaItem {
   createdAtUtc?: string | null;
   lastFailureOutcome?: string | null;
   lastFailureMessage?: string | null;
+  visaGroupId?: string | null;
+  groupTotalCount?: number | null;
+  groupSequence?: number | null;
+  isGroupVisa?: boolean;
 }
 
 export interface SystemTrackedVisaListResponse {

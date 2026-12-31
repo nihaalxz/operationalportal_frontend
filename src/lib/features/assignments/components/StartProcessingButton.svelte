@@ -12,6 +12,8 @@
 		disabled = false,
 		isLimitReached = false,
 		limitText = '',
+		isGroupVisa = false,
+		groupTotalCount = null,
 		fullWidth = false,
 		onSuccess,
 		onError
@@ -23,6 +25,8 @@
 		disabled?: boolean;
 		isLimitReached?: boolean;
 		limitText?: string;
+		isGroupVisa?: boolean;
+		groupTotalCount?: number | null;
 		fullWidth?: boolean;
 		onSuccess?: () => void;
 		onError?: (msg: string) => void;
@@ -74,11 +78,15 @@
 	class:btn-start-processing--full={fullWidth}
 	disabled={isClaiming || disabled || isLimitReached}
 	onclick={handleClick}
-	title={isLimitReached ? `Workload limit reached (${limitText || '3/3'}). Complete an active item first.` : 'Start processing this application'}
+	title={isLimitReached
+		? `Workload limit reached (${limitText || '3/3'}). Complete an active item first.`
+		: isGroupVisa && groupTotalCount && groupTotalCount > 1
+			? `Start processing all ${groupTotalCount} visas in this group`
+			: 'Start processing this application'}
 >
 	{#if isClaiming}
 		<span class="spinner" aria-hidden="true"></span>
-		<span>Claiming…</span>
+		<span>{isGroupVisa && groupTotalCount && groupTotalCount > 1 ? 'Claiming Group…' : 'Claiming…'}</span>
 	{:else if isLimitReached}
 		<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="mr-1.5">
 			<circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/>

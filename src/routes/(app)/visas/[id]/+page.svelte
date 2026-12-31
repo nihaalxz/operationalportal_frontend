@@ -4,6 +4,7 @@
 	import { apiFetch } from '$lib/api/api-client';
 	import { NotFoundError, NetworkError, DownstreamUnavailableError, TimeoutError } from '$lib/api/problem-details';
 	import StatusBadge from '$lib/components/StatusBadge.svelte';
+	import GroupVisaBadge from '$lib/components/GroupVisaBadge.svelte';
 	import LifecycleStepper, { type StepperStep } from '$lib/components/LifecycleStepper.svelte';
 	import SupplierSelect from '$lib/components/SupplierSelect.svelte';
 	import BankSelect from '$lib/components/BankSelect.svelte';
@@ -244,12 +245,42 @@
 		}
 	}
 
-	async function load() {
+	let loadSeq = 0;
+	let loadedVisaId = '';
+
+	async function load(targetId: string = visaId ?? '') {
+		const idToLoad = (targetId || visaId || '').trim();
+		if (!idToLoad) return;
+		const currentSeq = ++loadSeq;
+		const isRouteSwitch = loadedVisaId !== '' && loadedVisaId !== idToLoad;
+		loadedVisaId = idToLoad;
+
+		if (isRouteSwitch) {
+			showProcessModal = false;
+			showEditRefModal = false;
+			showApproveModal = false;
+			showRejectModal = false;
+			showRequestDocModal = false;
+			showEditPayableModal = false;
+			showCloseModal = false;
+			showDealCancelModal = false;
+			showEditApplicantModal = false;
+			dealCancellation = null;
+			govtFees = [
+				{ row_key: undefined, payment_mode: 'supplier', supplier_id: undefined, source_bank_id: undefined, amount: undefined, transaction_no: '', govt_fee_description: '' }
+			];
+			if (typeof window !== 'undefined') {
+				window.scrollTo({ top: 0, behavior: 'smooth' });
+			}
+		}
+
 		isLoading = true;
 		errorMessage = '';
 		isNotFound = false;
 		try {
-			data = await apiFetch<VisaApplicationDetailResponse>(`/api/visas/${visaId}`);
+			const fetched = await apiFetch<VisaApplicationDetailResponse>(`/api/visas/${idToLoad}`);
+			if (currentSeq !== loadSeq) return;
+			data = fetched;
 			if (data) {
 				govApplicationNo = data.applicants[0]?.govtFeeReference ?? '';
 				trackVisaView({
@@ -260,18 +291,22 @@
 				});
 			}
 			try {
-				const salesDetails = await apiFetch<any>(`/api/internal/operations/visas/${visaId}`, {
+				const salesDetails = await apiFetch<any>(`/api/internal/operations/visas/${idToLoad}`, {
 					baseUrl: SALES_PORTAL_API_URL,
 					headers: { 'X-OPS-KEY': 'tx_ops_secure_888' }
 				});
+				if (currentSeq !== loadSeq) return;
 				if (salesDetails && data) {
 					if (salesDetails.operationClosed !== undefined) data.operationClosed = salesDetails.operationClosed;
 					if (salesDetails.operation_closed !== undefined) (data as any).operation_closed = salesDetails.operation_closed;
 					if (salesDetails.isDealClosed !== undefined) (data as any).isDealClosed = salesDetails.isDealClosed;
 				}
 			} catch { }
-			dealCancellation = await getEntityDealCancellation('Visa', Number(visaId)).catch(() => null);
+			const cancelRes = await getEntityDealCancellation('Visa', Number(idToLoad)).catch(() => null);
+			if (currentSeq !== loadSeq) return;
+			dealCancellation = cancelRes;
 		} catch (err) {
+			if (currentSeq !== loadSeq) return;
 			if (err instanceof NotFoundError) {
 				isNotFound = true;
 			} else if (err instanceof DownstreamUnavailableError || err instanceof TimeoutError) {
@@ -282,7 +317,9 @@
 				errorMessage = 'Failed to load visa details. Please retry.';
 			}
 		} finally {
-			isLoading = false;
+			if (currentSeq === loadSeq) {
+				isLoading = false;
+			}
 		}
 	}
 
@@ -318,8 +355,14 @@
 		}
 	}
 
+	$effect(() => {
+		const currentId = visaId;
+		if (currentId) {
+			load(currentId);
+		}
+	});
+
 	onMount(() => {
-		load();
 		if (!$isReceptionist) {
 			loadSuppliers();
 			loadOperationsBanks();
@@ -891,15 +934,21 @@
 				<svg class="w-10 h-10" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.5"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
 			</div>
 			<p class="text-sm text-muted-foreground max-w-md">{errorMessage}</p>
-			<button class="inline-flex items-center justify-center px-4 py-2 text-sm font-semibold text-primary-foreground bg-primary rounded-lg hover:opacity-90 transition-opacity" onclick={load}>Retry Loading</button>
+			<button class="inline-flex items-center justify-center px-4 py-2 text-sm font-semibold text-primary-foreground bg-primary rounded-lg hover:opacity-90 transition-opacity" onclick={() => load()}>Retry Loading</button>
 		</div>
 	{:else if data}
 		<!-- Detail Header -->
 		<div class="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 pb-5 border-b border-border">
 			<div class="space-y-1.5">
-				<div class="flex items-center gap-3">
+				<div class="flex items-center gap-3 flex-wrap">
 					<h1 class="text-2xl font-bold tracking-tight text-foreground">Visa Application</h1>
 					<span class="font-mono text-base font-bold text-muted-foreground/80 bg-muted/50 px-2.5 py-0.5 rounded-md border border-border">{data.documentNumber}</span>
+					<GroupVisaBadge
+						isGroupVisa={data.isGroupVisa}
+						groupTotalCount={data.groupTotalCount}
+						groupSequence={data.groupSequence}
+						applicantCount={data.applicants?.length}
+					/>
 				</div>
 				<p class="text-xs font-medium text-muted-foreground flex items-center gap-2">
 					<span class="text-foreground font-semibold">{data.headName ?? 'Unknown Customer'}</span>
@@ -1232,6 +1281,63 @@
 			<div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
 				<!-- Left Column: Primary Details & Notes -->
 				<div class="lg:col-span-2 space-y-6">
+					{#if data.narration}
+						<div class="bg-amber-500/10 border border-amber-500/35 rounded-xl p-4 sm:p-5 shadow-xs space-y-1.5" role="note" aria-label="Narration from Salesman">
+							<div class="flex items-center gap-2 text-amber-800 dark:text-amber-300">
+								<svg class="w-4 h-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+									<path stroke-linecap="round" stroke-linejoin="round" d="M7 8h10M7 12h4m1 8l-4-4H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2h-3l-4 4z" />
+								</svg>
+								<h3 class="text-xs font-bold uppercase tracking-wider">Note from Sales (Narration)</h3>
+							</div>
+							<p class="text-sm font-medium text-foreground whitespace-pre-wrap leading-relaxed pl-6">{data.narration}</p>
+						</div>
+					{/if}
+					{#if data.groupSiblings && data.groupSiblings.length > 1}
+						<div class="bg-card border border-violet-500/25 rounded-xl p-5 shadow-xs space-y-3">
+							<div class="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-2.5">
+								<h3 class="text-xs font-bold text-foreground uppercase tracking-wider flex items-center gap-2">
+									<span>Group Visa Entries ({data.groupSiblings.length})</span>
+									<GroupVisaBadge
+										isGroupVisa={data.isGroupVisa}
+										groupTotalCount={data.groupTotalCount}
+										groupSequence={data.groupSequence}
+									/>
+								</h3>
+								<span class="text-[11px] text-muted-foreground">Submitted under the same head, country &amp; package</span>
+							</div>
+							<div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+								{#each data.groupSiblings as sibling (sibling.id)}
+									{@const isCurrent = sibling.id === data.id}
+									<a
+										href={`/visas/${sibling.id}`}
+										class="p-2.5 rounded-lg border transition-colors flex items-center justify-between gap-2 {isCurrent
+											? 'border-violet-500/50 bg-violet-500/10 pointer-events-none'
+											: 'border-border bg-background hover:bg-muted/40'}"
+									>
+										<div class="min-w-0">
+											<div class="flex items-center gap-1.5 flex-wrap">
+												<span class="font-mono text-xs font-bold text-foreground">{sibling.documentNumber}</span>
+												{#if sibling.groupSequence && data.groupTotalCount}
+													<span class="text-[10px] font-semibold text-violet-700 dark:text-violet-300">({sibling.groupSequence}/{data.groupTotalCount})</span>
+												{/if}
+												{#if isCurrent}
+													<span class="text-[10px] font-bold uppercase text-primary">Current</span>
+												{/if}
+											</div>
+											<span class="text-xs text-muted-foreground block truncate mt-0.5">
+												{sibling.applicantName || 'Applicant'}{sibling.passportNo ? ` · ${sibling.passportNo}` : ''}
+											</span>
+										</div>
+										<div class="text-right shrink-0 space-y-0.5">
+											<StatusBadge status={sibling.processingStatus} />
+											<span class="block font-mono text-[11px] font-semibold text-foreground">{formatAmount(sibling.payableAmount)}</span>
+										</div>
+									</a>
+								{/each}
+							</div>
+						</div>
+					{/if}
+
 					<!-- Section: Visa Details -->
 					<div class="bg-card border border-border rounded-xl p-6 shadow-xs space-y-5">
 						<h3 class="text-xs font-bold text-foreground border-b border-border pb-3 uppercase tracking-wider flex items-center gap-2">

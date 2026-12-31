@@ -24,6 +24,7 @@
 	import { formatViewHistoryDateTime } from '$lib/features/view-history/event-meta';
 	import PaginationControls from '$lib/components/PaginationControls.svelte';
 	import StatusBadge from '$lib/components/StatusBadge.svelte';
+	import GroupVisaBadge from '$lib/components/GroupVisaBadge.svelte';
 	import { Button } from '$lib/components/ui/button';
 	import { Badge } from '$lib/components/ui/badge';
 	import { Skeleton } from '$lib/components/ui/skeleton';
@@ -1046,10 +1047,18 @@
 											{@const websiteStatus = formatWebsiteStatus(item.governmentStatus)}
 											<tr class="hover:bg-muted/30">
 												<td class="py-3 pr-3 align-top">
-													<a href={`/visas/${item.entityId}`} class="font-mono font-semibold text-primary hover:underline inline-flex items-center gap-1">
-														<span>{item.documentNumber || `#${item.entityId}`}</span>
-														<ExternalLink class="h-3 w-3" />
-													</a>
+													<div class="flex items-center gap-1.5 flex-wrap">
+														<a href={`/visas/${item.entityId}`} class="font-mono font-semibold text-primary hover:underline inline-flex items-center gap-1">
+															<span>{item.documentNumber || `#${item.entityId}`}</span>
+															<ExternalLink class="h-3 w-3" />
+														</a>
+														<GroupVisaBadge
+															isGroupVisa={item.isGroupVisa}
+															groupTotalCount={item.groupTotalCount}
+															groupSequence={item.groupSequence}
+															applicantCount={item.applicantCount}
+														/>
+													</div>
 													<div class="text-xs text-slate-600 dark:text-slate-300 mt-0.5 truncate max-w-[180px]" title={item.visaPackName ?? ''}>
 														{item.visaPackName || 'Bahrain Visa'}
 													</div>

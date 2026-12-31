@@ -7,6 +7,7 @@
 	import { parseQueueParams, updateQueueParams, PAGE_SIZES } from '$lib/utils/query-state';
 	import { formatDate, formatAmount, matchesSearch, cn } from '$lib/utils';
 	import StatusBadge from '$lib/components/StatusBadge.svelte';
+	import GroupVisaBadge from '$lib/components/GroupVisaBadge.svelte';
 	import PaginationControls from '$lib/components/PaginationControls.svelte';
 	import { authState, isOperationalAdmin, isReceptionist } from '$lib/stores/auth';
 	import ContinueProcessingButton from '$lib/features/assignments/components/ContinueProcessingButton.svelte';
@@ -362,8 +363,16 @@
 							>
 								<td class="text-center font-mono text-xs text-muted-foreground">{((currentPage - 1) * pageSize) + index + 1}</td>
 								<td class="data-table__id">
-									<div class="font-mono text-xs font-semibold">{visa.documentNumber}</div>
-									<div class="text-[11px] text-muted-foreground font-normal">{formatDate(visa.createdAt)}</div>
+									<div class="flex items-center gap-1.5 flex-wrap">
+										<span class="font-mono text-xs font-semibold">{visa.documentNumber}</span>
+										<GroupVisaBadge
+											isGroupVisa={visa.isGroupVisa}
+											groupTotalCount={visa.groupTotalCount}
+											groupSequence={visa.groupSequence}
+											applicantCount={visa.applicantCount}
+										/>
+									</div>
+									<span class="text-[11px] text-muted-foreground font-normal block">{formatDate(visa.createdAt)}</span>
 								</td>
 								<td class="data-table__primary">
 									<div class="font-medium text-foreground">{visa.headName ?? '—'}</div>
@@ -379,6 +388,14 @@
 										<div class="font-medium text-foreground">{visa.applicantFirstName || visa.applicantFirstNames}</div>
 									{:else}
 										<span class="italic text-muted-foreground/80 text-xs">Not filled</span>
+									{/if}
+									{#if visa.narration}
+										<div
+											class="mt-1 inline-flex items-center gap-1 max-w-[200px] rounded px-1.5 py-0.5 text-[11px] font-medium bg-amber-500/12 text-amber-800 dark:text-amber-300 border border-amber-500/25 truncate"
+											title={visa.narration}
+										>
+											Note: {visa.narration}
+										</div>
 									{/if}
 								</td>
 								{#if ($isOperationalAdmin && viewScope === 'all') || $isReceptionist}
@@ -425,7 +442,15 @@
 							<div class="flex items-center gap-2">
 								<span class="text-xs font-mono text-muted-foreground font-semibold">#{((currentPage - 1) * pageSize) + index + 1}</span>
 								<div>
-									<span class="mobile-card__id">{visa.documentNumber}</span>
+									<div class="flex items-center gap-1.5 flex-wrap">
+										<span class="mobile-card__id">{visa.documentNumber}</span>
+										<GroupVisaBadge
+											isGroupVisa={visa.isGroupVisa}
+											groupTotalCount={visa.groupTotalCount}
+											groupSequence={visa.groupSequence}
+											applicantCount={visa.applicantCount}
+										/>
+									</div>
 									<span class="text-[10px] text-muted-foreground block font-normal">Submitted: {formatDate(visa.createdAt)}</span>
 								</div>
 							</div>
@@ -459,6 +484,11 @@
 							{/if}
 						</div>
 						<p class="mobile-card__sub">{visa.visaPackName ?? 'No Pack'} · {visa.applicantCount} applicant{visa.applicantCount !== 1 ? 's' : ''}</p>
+						{#if visa.narration}
+							<p class="text-xs bg-amber-500/10 border border-amber-500/25 text-amber-900 dark:text-amber-200 rounded-md px-2.5 py-1.5 mt-1 mb-1.5 whitespace-pre-wrap">
+								<strong>Note:</strong> {visa.narration}
+							</p>
+						{/if}
 						{#if ($isOperationalAdmin && viewScope === 'all') || $isReceptionist}
 							<div class="text-[11px] text-muted-foreground flex items-center gap-1.5 pt-0.5">
 								<span>Operator:</span>
