@@ -36,7 +36,7 @@
 		try {
 			const [visasList, assignmentsList] = await Promise.all([
 				fetchAllPages<VisaApplicationSummaryResponse>('/api/visas'),
-				apiFetch<OperationalAssignmentResponse[]>('/api/assignments').catch(() => [])
+				apiFetch<OperationalAssignmentResponse[]>('/api/assignments?includeCompleted=true').catch(() => [])
 			]);
 
 			allVisas = visasList;
@@ -44,7 +44,10 @@
 			const map: Record<number, OperationalAssignmentResponse> = {};
 			for (const item of assignmentsList) {
 				if (item.entityType.toLowerCase() === 'visa') {
-					map[item.entityId] = item;
+					const existing = map[item.entityId];
+					if (!existing || (existing.status !== 'Assigned' && item.status === 'Assigned')) {
+						map[item.entityId] = item;
+					}
 				}
 			}
 			assignmentsMap = map;
@@ -128,7 +131,7 @@
 			list = list.filter((v) => assignmentsMap[v.id]?.assignedToUserId === currentUserId);
 		} else if (selectedOperatorId) {
 			if (selectedOperatorId === 'unassigned') {
-				list = list.filter((v) => !assignmentsMap[v.id] || assignmentsMap[v.id].status !== 'Assigned');
+				list = list.filter((v) => !assignmentsMap[v.id]);
 			} else {
 				const opId = Number(selectedOperatorId);
 				list = list.filter((v) => assignmentsMap[v.id]?.assignedToUserId === opId);

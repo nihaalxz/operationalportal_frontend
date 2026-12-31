@@ -34,7 +34,7 @@
 		try {
 			const [vfsList, assignmentsList] = await Promise.all([
 				fetchAllPages<VfsAppointmentSummaryResponse>('/api/vfs-appointments'),
-				apiFetch<OperationalAssignmentResponse[]>('/api/assignments').catch(() => [])
+				apiFetch<OperationalAssignmentResponse[]>('/api/assignments?includeCompleted=true').catch(() => [])
 			]);
 
 			allVfs = vfsList;
@@ -42,7 +42,10 @@
 			const map: Record<number, OperationalAssignmentResponse> = {};
 			for (const item of assignmentsList) {
 				if (item.entityType.toLowerCase() === 'vfs') {
-					map[item.entityId] = item;
+					const existing = map[item.entityId];
+					if (!existing || (existing.status !== 'Assigned' && item.status === 'Assigned')) {
+						map[item.entityId] = item;
+					}
 				}
 			}
 			assignmentsMap = map;
@@ -100,7 +103,7 @@
 			list = list.filter((appt) => assignmentsMap[appt.id]?.assignedToUserId === currentUserId);
 		} else if (selectedOperatorId) {
 			if (selectedOperatorId === 'unassigned') {
-				list = list.filter((appt) => !assignmentsMap[appt.id] || assignmentsMap[appt.id].status !== 'Assigned');
+				list = list.filter((appt) => !assignmentsMap[appt.id]);
 			} else {
 				const opId = Number(selectedOperatorId);
 				list = list.filter((appt) => assignmentsMap[appt.id]?.assignedToUserId === opId);

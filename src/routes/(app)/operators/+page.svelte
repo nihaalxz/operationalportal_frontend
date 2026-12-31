@@ -20,6 +20,7 @@
 	let isLoading = $state(true);
 	let isRefreshing = $state(false);
 	let searchQuery = $state('');
+	let taskSearchQuery = $state('');
 	let errorMessage = $state('');
 	let toastMessage = $state('');
 	let viewMode = $state<'table' | 'cards'>('table');
@@ -183,7 +184,25 @@
 	}
 
 	function toggleExpand(opId: number) {
-		expandedOperatorId = expandedOperatorId === opId ? null : opId;
+		if (expandedOperatorId === opId) {
+			expandedOperatorId = null;
+			taskSearchQuery = '';
+		} else {
+			expandedOperatorId = opId;
+			taskSearchQuery = '';
+		}
+	}
+
+	function filterActiveItems(items: OperatorActiveItemResponse[] | undefined | null): OperatorActiveItemResponse[] {
+		if (!items || items.length === 0) return [];
+		const q = taskSearchQuery.trim().toLowerCase();
+		if (!q) return items;
+		return items.filter(
+			(i) =>
+				(i.entityDocumentNumber && i.entityDocumentNumber.toLowerCase().includes(q)) ||
+				(i.entityType && i.entityType.toLowerCase().includes(q)) ||
+				String(i.entityId).includes(q)
+		);
 	}
 </script>
 
@@ -191,10 +210,10 @@
 	<title>Operators & Workload — Texas Operational Portal</title>
 </svelte:head>
 
-<div class="command-center-page">
+<div class="max-w-7xl mx-auto space-y-6 pb-10">
 	{#if !$isOperationalAdmin}
-		<div class="restricted-banner">
-			<div class="restricted-icon">
+		<div class="flex flex-col sm:flex-row sm:items-center gap-4 p-6 sm:p-8 rounded-2xl border border-destructive/25 bg-destructive/10 text-destructive">
+			<div class="shrink-0">
 				<svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
 					<circle cx="12" cy="12" r="10" />
 					<line x1="4.93" y1="4.93" x2="19.07" y2="19.07" />
@@ -205,41 +224,45 @@
 				<p class="text-sm text-muted-foreground mt-0.5">
 					The Operators Command Center is restricted to Operations Administrators.
 				</p>
-				<button class="return-btn mt-3" onclick={() => goto('/dashboard')}>
+				<button
+					class="mt-3 inline-flex items-center px-4 py-2 rounded-lg bg-primary text-primary-foreground text-xs font-semibold cursor-pointer hover:opacity-90 transition-opacity"
+					onclick={() => goto('/dashboard')}
+				>
 					Return to Dashboard
 				</button>
 			</div>
 		</div>
 	{:else}
 		<!-- Header -->
-		<div class="page-header">
-			<div class="header-left">
-				<nav class="breadcrumb" aria-label="Breadcrumb">
-					<a href="/dashboard">Home</a>
-					<span class="breadcrumb-separator">/</span>
-					<span class="breadcrumb-current">Operators & Workload</span>
+		<div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-border/60">
+			<div class="space-y-1.5 min-w-0">
+				<nav class="flex items-center gap-2 text-xs text-muted-foreground" aria-label="Breadcrumb">
+					<a href="/dashboard" class="hover:text-foreground transition-colors">Home</a>
+					<span class="opacity-50">/</span>
+					<span class="text-foreground font-medium">Operators & Workload</span>
 				</nav>
-				<div class="title-row">
-					<h1 class="page-title">Operators Command Center</h1>
-					<span class="role-badge">Supervisory View</span>
+				<div class="flex items-center gap-2.5 flex-wrap">
+					<h1 class="text-2xl sm:text-3xl font-bold tracking-tight text-foreground">
+						Operators Command Center
+					</h1>
+					<span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-bold uppercase tracking-wider bg-blue-500/12 text-blue-600 dark:text-blue-400 border border-blue-500/25 whitespace-nowrap">
+						Supervisory View
+					</span>
 				</div>
-				<p class="page-desc">
+				<p class="text-xs sm:text-sm text-muted-foreground max-w-2xl leading-relaxed">
 					Monitor real-time team workload, active claimed tasks, adjust capacity thresholds, and reassign work across all operators.
 				</p>
 			</div>
 
-			<div class="header-right">
+			<div class="flex items-center justify-end shrink-0">
 				<button
-					class="action-btn action-btn--refresh"
+					class="inline-flex items-center gap-2 h-9 px-4 rounded-xl border border-border bg-card text-foreground text-xs font-semibold shadow-xs hover:bg-accent transition-colors cursor-pointer disabled:opacity-50"
 					onclick={() => loadData(true)}
 					disabled={isRefreshing || isLoading}
 					aria-label="Refresh data"
 				>
 					<svg
-						class="btn-icon"
-						class:spinning={isRefreshing}
-						width="16"
-						height="16"
+						class={['w-3.5 h-3.5', isRefreshing ? 'animate-spin' : ''].join(' ')}
 						viewBox="0 0 24 24"
 						fill="none"
 						stroke="currentColor"
@@ -256,8 +279,11 @@
 
 		<!-- Toast notification -->
 		{#if toastMessage}
-			<div class="toast-banner" role="status">
-				<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+			<div
+				class="flex items-center gap-2.5 px-4 py-3 rounded-xl bg-emerald-500/12 border border-emerald-500/25 text-emerald-700 dark:text-emerald-300 text-sm font-semibold"
+				role="status"
+			>
+				<svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
 					<path d="M22 11.08V12a10 10 0 1 1-5.93-9.14" />
 					<polyline points="22 4 12 14.01 9 11.01" />
 				</svg>
@@ -266,9 +292,14 @@
 		{/if}
 
 		{#if errorMessage}
-			<div class="error-banner" role="alert">
+			<div
+				class="flex items-center justify-between gap-3 px-4 py-3 rounded-xl bg-destructive/10 border border-destructive/25 text-destructive text-sm"
+				role="alert"
+			>
 				<span>{errorMessage}</span>
-				<button class="retry-link" onclick={() => loadData()}>Try again</button>
+				<button class="text-xs font-semibold underline cursor-pointer shrink-0" onclick={() => loadData()}>
+					Try again
+				</button>
 			</div>
 		{/if}
 
@@ -339,9 +370,15 @@
 		</div>
 
 		<!-- Toolbar / Search & View Switcher -->
-		<div class="toolbar-wrap">
-			<div class="search-box">
-				<svg class="search-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+		<div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+			<div class="relative w-full sm:max-w-sm">
+				<svg
+					class="w-4 h-4 text-muted-foreground absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
+					viewBox="0 0 24 24"
+					fill="none"
+					stroke="currentColor"
+					stroke-width="2"
+				>
 					<circle cx="11" cy="11" r="8" />
 					<line x1="21" y1="21" x2="16.65" y2="16.65" />
 				</svg>
@@ -349,28 +386,41 @@
 					type="search"
 					placeholder="Search operators by name or email..."
 					bind:value={searchQuery}
-					class="search-input"
+					class="w-full h-9.5 pl-9 pr-8 rounded-xl border border-border bg-card text-foreground text-xs sm:text-sm outline-none focus:border-primary focus:ring-2 focus:ring-primary/15 transition-all"
 				/>
 				{#if searchQuery}
-					<button class="search-clear" onclick={() => (searchQuery = '')} aria-label="Clear search">×</button>
+					<button
+						type="button"
+						class="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground text-base leading-none cursor-pointer"
+						onclick={() => (searchQuery = '')}
+						aria-label="Clear search"
+					>
+						×
+					</button>
 				{/if}
 			</div>
 
-			<div class="toolbar-right">
-				<span class="toolbar-hint">
-					Showing <strong>{filteredOperators.length}</strong> of <strong>{operators.length}</strong> operators
+			<div class="flex items-center justify-between sm:justify-end gap-3 flex-wrap">
+				<span class="text-xs text-muted-foreground">
+					Showing <strong class="text-foreground">{filteredOperators.length}</strong> of
+					<strong class="text-foreground">{operators.length}</strong> operators
 				</span>
 
-				<!-- View Mode Switcher -->
-				<div class="view-mode-group" role="group" aria-label="View mode">
+				<!-- View Mode Switcher (Hidden on small screens where card layout is always used) -->
+				<div class="hidden md:inline-flex items-center border border-border rounded-xl p-0.5 bg-card shadow-xs" role="group" aria-label="View mode">
 					<button
-						class="view-mode-btn"
-						class:view-mode-btn--active={viewMode === 'table'}
+						type="button"
+						class={[
+							'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap',
+							viewMode === 'table'
+								? 'bg-primary/12 text-primary'
+								: 'text-muted-foreground hover:text-foreground'
+						].join(' ')}
 						onclick={() => (viewMode = 'table')}
 						title="Tabular View"
 						aria-pressed={viewMode === 'table'}
 					>
-						<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+						<svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
 							<line x1="3" y1="6" x2="21" y2="6" />
 							<line x1="3" y1="12" x2="21" y2="12" />
 							<line x1="3" y1="18" x2="21" y2="18" />
@@ -378,13 +428,18 @@
 						<span>Table View</span>
 					</button>
 					<button
-						class="view-mode-btn"
-						class:view-mode-btn--active={viewMode === 'cards'}
+						type="button"
+						class={[
+							'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap',
+							viewMode === 'cards'
+								? 'bg-primary/12 text-primary'
+								: 'text-muted-foreground hover:text-foreground'
+						].join(' ')}
 						onclick={() => (viewMode = 'cards')}
 						title="Cards View"
 						aria-pressed={viewMode === 'cards'}
 					>
-						<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+						<svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
 							<rect x="3" y="3" width="7" height="7" />
 							<rect x="14" y="3" width="7" height="7" />
 							<rect x="14" y="14" width="7" height="7" />
@@ -397,371 +452,441 @@
 		</div>
 
 		{#if isLoading}
-			<div class="loading-wrap">
-				<div class="data-table-skeleton" aria-busy="true" aria-label="Loading operators table">
+			<div class="bg-card border border-border rounded-2xl overflow-hidden shadow-xs">
+				<div class="divide-y divide-border/50" aria-busy="true" aria-label="Loading operators table">
 					{#each Array(5) as _}
-						<div class="row-skeleton">
-							{#each Array(7) as _}
-								<div class="skeleton-block" style="width: {Math.random() * 40 + 30}%"></div>
-							{/each}
+						<div class="flex items-center gap-4 px-5 py-4 animate-pulse">
+							<div class="w-8 h-4 bg-muted rounded"></div>
+							<div class="w-40 h-4 bg-muted rounded"></div>
+							<div class="w-20 h-4 bg-muted rounded"></div>
+							<div class="flex-1 h-4 bg-muted rounded"></div>
+							<div class="w-24 h-4 bg-muted rounded"></div>
 						</div>
 					{/each}
 				</div>
 			</div>
 		{:else if filteredOperators.length === 0}
-			<div class="empty-state">
-				<div class="empty-icon">
-					<svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+			<div class="bg-card border border-border rounded-2xl p-12 text-center shadow-xs">
+				<div class="w-12 h-12 rounded-full bg-muted/60 text-muted-foreground flex items-center justify-center mx-auto mb-3">
+					<svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
 						<circle cx="12" cy="12" r="10" />
 						<line x1="12" y1="8" x2="12" y2="12" />
 						<line x1="12" y1="16" x2="12.01" y2="16" />
 					</svg>
 				</div>
-				<h3 class="font-bold text-base">No operators found</h3>
-				<p class="text-sm text-muted-foreground mt-1">
+				<h3 class="font-bold text-base text-foreground">No operators found</h3>
+				<p class="text-xs sm:text-sm text-muted-foreground mt-1">
 					{searchQuery ? 'Try clearing your search query.' : 'No active operational staff recorded in the system.'}
 				</p>
 			</div>
-		{:else if viewMode === 'table'}
-			<!-- Tabular View -->
-			<div class="table-wrap" role="region" aria-label="Operators workload table">
-				<table class="data-table">
-					<thead>
-						<tr>
-							<th scope="col" class="w-12 text-center">#</th>
-							<th scope="col">Operator</th>
-							<th scope="col">Role</th>
-							<th scope="col">Status</th>
-							<th scope="col">Visas Capacity</th>
-							<th scope="col">VFS Capacity</th>
-							<th scope="col">Holidays Capacity</th>
-							<th scope="col" class="text-center">In-Flight</th>
-							<th scope="col" class="text-center">Completed Today</th>
-							<th scope="col" class="text-right">Actions</th>
-						</tr>
-					</thead>
-					<tbody>
-						{#each filteredOperators as op, idx (op.userId)}
-							{@const totalOpActive = op.visaActive + op.vfsActive + op.holidayActive}
-							{@const isExpanded = expandedOperatorId === op.userId}
-
-							<tr
-								class="data-table__row"
-								class:row--expanded={isExpanded}
-							>
-								<!-- # -->
-								<td class="text-center font-mono text-xs text-muted-foreground">{idx + 1}</td>
-
-								<!-- Operator Profile -->
-								<td>
-									<div class="operator-profile-cell">
-										<div class="avatar-circle-sm">
-											{op.name ? op.name.charAt(0).toUpperCase() : 'U'}
-										</div>
-										<div class="min-w-0">
-											<div class="font-bold text-sm text-foreground truncate">{op.name}</div>
-											<div class="text-xs text-muted-foreground truncate">{op.email}</div>
-										</div>
-									</div>
-								</td>
-
-								<!-- Role -->
-								<td>
-									<span class="user-type-tag" class:user-type-tag--admin={op.userType.toLowerCase() === 'admin'}>
-										{op.userType}
-									</span>
-								</td>
-
-								<!-- Status -->
-								<td>
-									<span class="status-indicator" class:status-indicator--inactive={!op.isActive}>
-										<span class="status-dot"></span>
-										<span>{op.isActive ? 'Active' : 'Inactive'}</span>
-									</span>
-								</td>
-
-								<!-- Visas Capacity -->
-								<td>
-									<div class="capacity-cell">
-										<div class="capacity-stat">
-											<span class="capacity-val font-semibold text-blue-600">{op.visaActive}</span>
-											<span class="capacity-sep">/</span>
-											<span class="capacity-max text-muted-foreground">{op.visaLimit}</span>
-										</div>
-										<div class="table-progress-track">
-											<div
-												class="table-progress-bar bg-blue-600"
-												class:table-progress-bar--full={op.visaActive >= op.visaLimit}
-												style="width: {getPercent(op.visaActive, op.visaLimit)}%"
-											></div>
-										</div>
-									</div>
-								</td>
-
-								<!-- VFS Capacity -->
-								<td>
-									<div class="capacity-cell">
-										<div class="capacity-stat">
-											<span class="capacity-val font-semibold text-purple-600">{op.vfsActive}</span>
-											<span class="capacity-sep">/</span>
-											<span class="capacity-max text-muted-foreground">{op.vfsLimit}</span>
-										</div>
-										<div class="table-progress-track">
-											<div
-												class="table-progress-bar bg-purple-600"
-												class:table-progress-bar--full={op.vfsActive >= op.vfsLimit}
-												style="width: {getPercent(op.vfsActive, op.vfsLimit)}%"
-											></div>
-										</div>
-									</div>
-								</td>
-
-								<!-- Holidays Capacity -->
-								<td>
-									<div class="capacity-cell">
-										<div class="capacity-stat">
-											<span class="capacity-val font-semibold text-emerald-600">{op.holidayActive}</span>
-											<span class="capacity-sep">/</span>
-											<span class="capacity-max text-muted-foreground">{op.holidayLimit}</span>
-										</div>
-										<div class="table-progress-track">
-											<div
-												class="table-progress-bar bg-emerald-600"
-												class:table-progress-bar--full={op.holidayActive >= op.holidayLimit}
-												style="width: {getPercent(op.holidayActive, op.holidayLimit)}%"
-											></div>
-										</div>
-									</div>
-								</td>
-
-								<!-- Total In-Flight -->
-								<td class="text-center">
-									<span
-										class="in-flight-badge"
-										class:in-flight-badge--zero={totalOpActive === 0}
-									>
-										{totalOpActive} active
-									</span>
-								</td>
-
-								<!-- Completed Today -->
-								<td class="text-center">
-									<span class="completed-today-badge">
-										<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
-											<polyline points="20 6 9 17 4 12" />
-										</svg>
-										<span>{op.completedTodayCount}</span>
-									</span>
-								</td>
-
-								<!-- Actions -->
-								<td class="text-right">
-									<div class="table-action-btns">
-										<button
-											class="table-btn table-btn--tasks"
-											class:table-btn--active={isExpanded}
-											onclick={() => toggleExpand(op.userId)}
-											title="View claimed tasks"
-										>
-											<span>Tasks ({totalOpActive})</span>
-											<svg
-												class="chevron-mini"
-												class:rotated={isExpanded}
-												width="13"
-												height="13"
-												viewBox="0 0 24 24"
-												fill="none"
-												stroke="currentColor"
-												stroke-width="2.5"
-											>
-												<polyline points="6 9 12 15 18 9" />
-											</svg>
-										</button>
-
-										<button
-											class="table-btn table-btn--limits"
-											onclick={() => openEditLimits(op)}
-											title="Edit capacity limits"
-										>
-											<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-												<path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z" />
-												<circle cx="12" cy="12" r="3" />
-											</svg>
-											<span>Limits</span>
-										</button>
-									</div>
-								</td>
-							</tr>
-
-							<!-- Expandable Accordion Sub-row -->
-							{#if isExpanded}
-								<tr class="accordion-subrow">
-									<td colspan="10" class="accordion-cell">
-										<div class="tasks-drawer-inner">
-											<div class="drawer-header">
-												<div class="flex items-center gap-2">
-													<span class="text-xs font-bold text-foreground uppercase tracking-wider">
-														Active Tasks Claimed by {op.name}
-													</span>
-													<span class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-primary/10 text-primary">
-														{op.activeItems?.length || 0} claimed
-													</span>
-												</div>
-												<span class="text-xs text-muted-foreground">
-													Reassign or release tasks back to the queue immediately.
-												</span>
-											</div>
-
-											{#if !op.activeItems || op.activeItems.length === 0}
-												<div class="no-tasks-subrow">
-													<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
-														<path d="M22 11.08V12a10 10 0 1 1-5.93-9.14" />
-														<polyline points="22 4 12 14.01 9 11.01" />
-													</svg>
-													<span>No active tasks in progress. Operator is currently free to take on new assignments.</span>
-												</div>
-											{:else}
-												<div class="subtable-wrap">
-													<table class="subtable">
-														<thead>
-															<tr>
-																<th class="w-28">Service</th>
-																<th>Application Ref</th>
-																<th>Assigned Time</th>
-																<th class="text-right">Administrative Actions</th>
-															</tr>
-														</thead>
-														<tbody>
-															{#each op.activeItems as item (item.assignmentId)}
-																<tr>
-																	<td>
-																		<AssignmentBadge type={item.entityType} />
-																	</td>
-																	<td>
-																		<a
-																			href={getDetailRoute(item)}
-																			class="subtask-link font-mono font-semibold"
-																			title="Open application in detail view"
-																		>
-																			{item.entityDocumentNumber || `#${item.entityType}-${item.entityId}`}
-																		</a>
-																	</td>
-																	<td class="text-xs text-muted-foreground font-mono">
-																		{formatDate(item.assignedAt)}
-																	</td>
-																	<td class="text-right">
-																		<div class="subtable-actions">
-																			<button
-																				class="mini-btn mini-btn--reassign"
-																				onclick={() => openReassign(item, op)}
-																				disabled={isActionLoading}
-																				title="Reassign to another staff member"
-																			>
-																				Reassign
-																			</button>
-																			<button
-																				class="mini-btn mini-btn--release"
-																				onclick={() => handleRelease(item, op.name)}
-																				disabled={isActionLoading}
-																				title="Release task back to unclaimed queue"
-																			>
-																				Release
-																			</button>
-																		</div>
-																	</td>
-																</tr>
-															{/each}
-														</tbody>
-													</table>
-												</div>
-											{/if}
-										</div>
-									</td>
-								</tr>
-							{/if}
-						{/each}
-					</tbody>
-				</table>
-			</div>
 		{:else}
-			<!-- Cards View -->
-			<div class="operators-grid">
+			<!-- Desktop Tabular View -->
+			{#if viewMode === 'table'}
+				<div class="hidden md:block bg-card border border-border rounded-2xl shadow-xs overflow-hidden">
+					<div class="overflow-x-auto" role="region" aria-label="Operators workload table">
+						<table class="w-full min-w-[980px] border-collapse text-sm">
+							<thead class="bg-muted/40 border-b border-border">
+								<tr class="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
+									<th scope="col" class="px-3.5 py-3 w-12 text-center">#</th>
+									<th scope="col" class="px-4 py-3 text-left min-w-[220px]">Operator</th>
+									<th scope="col" class="px-3.5 py-3 text-center whitespace-nowrap">Role</th>
+									<th scope="col" class="px-3.5 py-3 text-center whitespace-nowrap">Status</th>
+									<th scope="col" class="px-3.5 py-3 text-left whitespace-nowrap min-w-[115px]">Visas Capacity</th>
+									<th scope="col" class="px-3.5 py-3 text-left whitespace-nowrap min-w-[115px]">VFS Capacity</th>
+									<th scope="col" class="px-3.5 py-3 text-left whitespace-nowrap min-w-[115px]">Holidays Capacity</th>
+									<th scope="col" class="px-3.5 py-3 text-center whitespace-nowrap">In-Flight</th>
+									<th scope="col" class="px-3.5 py-3 text-center whitespace-nowrap">Completed Today</th>
+									<th scope="col" class="px-4 py-3 text-right whitespace-nowrap">Actions</th>
+								</tr>
+							</thead>
+							<tbody class="divide-y divide-border/50">
+								{#each filteredOperators as op, idx (op.userId)}
+									{@const totalOpActive = op.visaActive + op.vfsActive + op.holidayActive}
+									{@const isExpanded = expandedOperatorId === op.userId}
+									{@const visibleTasks = filterActiveItems(op.activeItems)}
+
+									<tr class={['transition-colors hover:bg-muted/25', isExpanded ? 'bg-primary/[0.03]' : ''].join(' ')}>
+										<!-- # -->
+										<td class="px-3.5 py-3.5 text-center font-mono text-xs text-muted-foreground tabular-nums">
+											{idx + 1}
+										</td>
+
+										<!-- Operator Profile -->
+										<td class="px-4 py-3.5">
+											<div class="flex items-center gap-3 min-w-0">
+												<div class="w-8.5 h-8.5 rounded-full bg-primary/12 text-primary flex items-center justify-center font-bold text-xs shrink-0">
+													{op.name ? op.name.charAt(0).toUpperCase() : 'U'}
+												</div>
+												<div class="min-w-0">
+													<div class="font-semibold text-sm text-foreground truncate">{op.name}</div>
+													<div class="text-xs text-muted-foreground truncate">{op.email}</div>
+												</div>
+											</div>
+										</td>
+
+										<!-- Role -->
+										<td class="px-3.5 py-3.5 text-center whitespace-nowrap">
+											<span
+												class={[
+													'inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold uppercase tracking-wide',
+													op.userType.toLowerCase() === 'admin'
+														? 'bg-purple-500/12 text-purple-600 dark:text-purple-400'
+														: 'bg-muted text-muted-foreground'
+												].join(' ')}
+											>
+												{op.userType}
+											</span>
+										</td>
+
+										<!-- Status -->
+										<td class="px-3.5 py-3.5 text-center whitespace-nowrap">
+											<span
+												class={[
+													'inline-flex items-center gap-1.5 text-xs font-semibold',
+													op.isActive ? 'text-emerald-600 dark:text-emerald-400' : 'text-muted-foreground'
+												].join(' ')}
+											>
+												<span class={['w-1.5 h-1.5 rounded-full', op.isActive ? 'bg-emerald-500' : 'bg-muted-foreground'].join(' ')}></span>
+												<span>{op.isActive ? 'Active' : 'Inactive'}</span>
+											</span>
+										</td>
+
+										<!-- Visas Capacity -->
+										<td class="px-3.5 py-3.5">
+											<div class="flex flex-col gap-1.5 min-w-[95px]">
+												<div class="flex items-baseline gap-1 text-xs tabular-nums">
+													<span class="font-bold text-blue-600 dark:text-blue-400">{op.visaActive}</span>
+													<span class="text-muted-foreground/60">/</span>
+													<span class="text-muted-foreground">{op.visaLimit}</span>
+												</div>
+												<div class="h-1.5 w-full bg-muted rounded-full overflow-hidden">
+													<div
+														class={[
+															'h-full rounded-full transition-all duration-300',
+															op.visaActive >= op.visaLimit ? 'bg-rose-500' : 'bg-blue-600'
+														].join(' ')}
+														style="width: {getPercent(op.visaActive, op.visaLimit)}%"
+													></div>
+												</div>
+											</div>
+										</td>
+
+										<!-- VFS Capacity -->
+										<td class="px-3.5 py-3.5">
+											<div class="flex flex-col gap-1.5 min-w-[95px]">
+												<div class="flex items-baseline gap-1 text-xs tabular-nums">
+													<span class="font-bold text-purple-600 dark:text-purple-400">{op.vfsActive}</span>
+													<span class="text-muted-foreground/60">/</span>
+													<span class="text-muted-foreground">{op.vfsLimit}</span>
+												</div>
+												<div class="h-1.5 w-full bg-muted rounded-full overflow-hidden">
+													<div
+														class={[
+															'h-full rounded-full transition-all duration-300',
+															op.vfsActive >= op.vfsLimit ? 'bg-rose-500' : 'bg-purple-600'
+														].join(' ')}
+														style="width: {getPercent(op.vfsActive, op.vfsLimit)}%"
+													></div>
+												</div>
+											</div>
+										</td>
+
+										<!-- Holidays Capacity -->
+										<td class="px-3.5 py-3.5">
+											<div class="flex flex-col gap-1.5 min-w-[95px]">
+												<div class="flex items-baseline gap-1 text-xs tabular-nums">
+													<span class="font-bold text-emerald-600 dark:text-emerald-400">{op.holidayActive}</span>
+													<span class="text-muted-foreground/60">/</span>
+													<span class="text-muted-foreground">{op.holidayLimit}</span>
+												</div>
+												<div class="h-1.5 w-full bg-muted rounded-full overflow-hidden">
+													<div
+														class={[
+															'h-full rounded-full transition-all duration-300',
+															op.holidayActive >= op.holidayLimit ? 'bg-rose-500' : 'bg-emerald-600'
+														].join(' ')}
+														style="width: {getPercent(op.holidayActive, op.holidayLimit)}%"
+													></div>
+												</div>
+											</div>
+										</td>
+
+										<!-- Total In-Flight -->
+										<td class="px-3.5 py-3.5 text-center whitespace-nowrap">
+											<span
+												class={[
+													'inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-bold border tabular-nums',
+													totalOpActive === 0
+														? 'bg-muted/50 text-muted-foreground border-border'
+														: 'bg-amber-500/12 text-amber-700 dark:text-amber-300 border-amber-500/25'
+												].join(' ')}
+											>
+												{totalOpActive} active
+											</span>
+										</td>
+
+										<!-- Completed Today -->
+										<td class="px-3.5 py-3.5 text-center whitespace-nowrap">
+											<span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-bold bg-emerald-500/12 text-emerald-700 dark:text-emerald-300 border border-emerald-500/25 tabular-nums">
+												<svg class="w-3 h-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+													<polyline points="20 6 9 17 4 12" />
+												</svg>
+												<span>{op.completedTodayCount}</span>
+											</span>
+										</td>
+
+										<!-- Actions -->
+										<td class="px-4 py-3.5 text-right whitespace-nowrap">
+											<div class="inline-flex items-center justify-end gap-2">
+												<button
+													type="button"
+													class={[
+														'inline-flex items-center gap-1.5 h-8 px-3 rounded-lg text-xs font-semibold border transition-colors cursor-pointer tabular-nums whitespace-nowrap',
+														isExpanded
+															? 'bg-primary/12 border-primary/40 text-primary'
+															: 'bg-background border-border text-foreground hover:bg-primary/10 hover:border-primary/40 hover:text-primary'
+													].join(' ')}
+													onclick={() => toggleExpand(op.userId)}
+													title="View claimed tasks"
+												>
+													<span>Tasks ({totalOpActive})</span>
+													<svg
+														class={['w-3.5 h-3.5 transition-transform duration-200', isExpanded ? 'rotate-180' : ''].join(' ')}
+														viewBox="0 0 24 24"
+														fill="none"
+														stroke="currentColor"
+														stroke-width="2.5"
+													>
+														<polyline points="6 9 12 15 18 9" />
+													</svg>
+												</button>
+
+												<button
+													type="button"
+													class="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg text-xs font-semibold border border-border bg-background text-foreground hover:bg-muted transition-colors cursor-pointer whitespace-nowrap"
+													onclick={() => openEditLimits(op)}
+													title="Edit capacity limits"
+												>
+													<svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+														<path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z" />
+														<circle cx="12" cy="12" r="3" />
+													</svg>
+													<span>Limits</span>
+												</button>
+											</div>
+										</td>
+									</tr>
+
+									<!-- Expandable Accordion Sub-row -->
+									{#if isExpanded}
+										<tr class="bg-muted/20">
+											<td colspan="10" class="p-0 border-b-2 border-border">
+												<div class="px-6 py-4 border-t border-dashed border-border space-y-3">
+													<div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+														<div class="flex items-center gap-2 flex-wrap">
+															<span class="text-xs font-bold text-foreground uppercase tracking-wider">
+																Active Tasks Claimed by {op.name}
+															</span>
+															<span class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-primary/12 text-primary tabular-nums">
+																{op.activeItems?.length || 0} claimed
+															</span>
+															{#if taskSearchQuery && visibleTasks.length !== (op.activeItems?.length || 0)}
+																<span class="text-xs text-muted-foreground">
+																	({visibleTasks.length} matching)
+																</span>
+															{/if}
+														</div>
+
+														<div class="flex items-center gap-3 flex-wrap">
+															{#if (op.activeItems?.length || 0) > 5}
+																<input
+																	type="search"
+																	placeholder="Filter document no or ID..."
+																	bind:value={taskSearchQuery}
+																	class="h-8 px-3 rounded-lg border border-border bg-card text-foreground text-xs outline-none focus:border-primary w-56"
+																/>
+															{/if}
+															<span class="text-xs text-muted-foreground">
+																Reassign or release tasks back to the queue immediately.
+															</span>
+														</div>
+													</div>
+
+													{#if !op.activeItems || op.activeItems.length === 0}
+														<div class="flex items-center gap-2.5 px-4 py-3 rounded-xl bg-card border border-border text-xs text-muted-foreground">
+															<svg class="w-4 h-4 text-emerald-500 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+																<path d="M22 11.08V12a10 10 0 1 1-5.93-9.14" />
+																<polyline points="22 4 12 14.01 9 11.01" />
+															</svg>
+															<span>No active tasks in progress. Operator is currently free to take on new assignments.</span>
+														</div>
+													{:else if visibleTasks.length === 0}
+														<div class="px-4 py-6 rounded-xl bg-card border border-border text-center text-xs text-muted-foreground">
+															No claimed tasks matching "{taskSearchQuery}".
+														</div>
+													{:else}
+														<div class="bg-card border border-border rounded-xl overflow-hidden">
+															<div class="max-h-[400px] overflow-y-auto">
+																<table class="w-full border-collapse text-xs">
+																	<thead class="sticky top-0 z-10 bg-muted/90 backdrop-blur-xs border-b border-border">
+																		<tr class="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
+																			<th class="px-4 py-2.5 text-left w-28">Service</th>
+																			<th class="px-4 py-2.5 text-left">Application Ref</th>
+																			<th class="px-4 py-2.5 text-left whitespace-nowrap">Assigned Time</th>
+																			<th class="px-4 py-2.5 text-right whitespace-nowrap">Administrative Actions</th>
+																		</tr>
+																	</thead>
+																	<tbody class="divide-y divide-border/50">
+																		{#each visibleTasks as item (item.assignmentId)}
+																			<tr class="hover:bg-muted/20 transition-colors">
+																				<td class="px-4 py-2.5 text-left whitespace-nowrap">
+																					<AssignmentBadge type={item.entityType} />
+																				</td>
+																				<td class="px-4 py-2.5 text-left">
+																					<a
+																						href={getDetailRoute(item)}
+																						class="font-mono font-semibold text-primary hover:underline"
+																						title="Open application in detail view"
+																					>
+																						{item.entityDocumentNumber || `#${item.entityType}-${item.entityId}`}
+																					</a>
+																				</td>
+																				<td class="px-4 py-2.5 text-left text-muted-foreground font-mono whitespace-nowrap">
+																					{formatDate(item.assignedAt)}
+																				</td>
+																				<td class="px-4 py-2.5 text-right whitespace-nowrap">
+																					<div class="inline-flex items-center justify-end gap-1.5">
+																						<button
+																							type="button"
+																							class="px-2.5 py-1 rounded-md text-[11px] font-semibold border border-border bg-background text-foreground hover:bg-blue-500/10 hover:border-blue-500 hover:text-blue-600 dark:hover:text-blue-400 transition-colors cursor-pointer disabled:opacity-50"
+																							onclick={() => openReassign(item, op)}
+																							disabled={isActionLoading}
+																							title="Reassign to another staff member"
+																						>
+																							Reassign
+																						</button>
+																						<button
+																							type="button"
+																							class="px-2.5 py-1 rounded-md text-[11px] font-semibold border border-border bg-background text-foreground hover:bg-rose-500/10 hover:border-rose-500 hover:text-rose-600 dark:hover:text-rose-400 transition-colors cursor-pointer disabled:opacity-50"
+																							onclick={() => handleRelease(item, op.name)}
+																							disabled={isActionLoading}
+																							title="Release task back to unclaimed queue"
+																						>
+																							Release
+																						</button>
+																					</div>
+																				</td>
+																			</tr>
+																		{/each}
+																	</tbody>
+																</table>
+															</div>
+														</div>
+													{/if}
+												</div>
+											</td>
+										</tr>
+									{/if}
+								{/each}
+							</tbody>
+						</table>
+					</div>
+				</div>
+			{/if}
+
+			<!-- Cards View (Always shown on < md screens, and on desktop when Cards View is selected) -->
+			<div class={viewMode === 'cards' ? 'grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4' : 'grid grid-cols-1 gap-4 md:hidden'}>
 				{#each filteredOperators as op (op.userId)}
 					{@const totalOpActive = op.visaActive + op.vfsActive + op.holidayActive}
 					{@const isExpanded = expandedOperatorId === op.userId}
+					{@const visibleTasks = filterActiveItems(op.activeItems)}
 
-					<div class="operator-card" class:operator-card--expanded={isExpanded}>
+					<div
+						class={[
+							'bg-card border rounded-2xl p-5 shadow-xs flex flex-col justify-between gap-4 transition-all hover:shadow-md',
+							isExpanded ? 'border-primary/50 md:col-span-2 xl:col-span-3' : 'border-border'
+						].join(' ')}
+					>
 						<!-- Top card header -->
-						<div class="card-head">
-							<div class="card-user-info">
-								<div class="avatar-circle">
+						<div class="flex items-start justify-between gap-3">
+							<div class="flex items-center gap-3 min-w-0 flex-1">
+								<div class="w-11 h-11 rounded-full bg-primary/12 text-primary flex items-center justify-center font-bold text-base shrink-0">
 									{op.name ? op.name.charAt(0).toUpperCase() : 'U'}
 								</div>
-								<div>
-									<div class="flex items-center gap-2">
-										<h2 class="operator-name">{op.name}</h2>
-										<span class="user-type-tag" class:user-type-tag--admin={op.userType.toLowerCase() === 'admin'}>
+								<div class="min-w-0 flex-1">
+									<div class="flex items-center gap-2 flex-wrap">
+										<h2 class="text-sm sm:text-base font-bold text-foreground truncate">{op.name}</h2>
+										<span
+											class={[
+												'inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wide shrink-0',
+												op.userType.toLowerCase() === 'admin'
+													? 'bg-purple-500/12 text-purple-600 dark:text-purple-400'
+													: 'bg-muted text-muted-foreground'
+											].join(' ')}
+										>
 											{op.userType}
 										</span>
 									</div>
-									<div class="operator-email">{op.email}</div>
+									<div class="text-xs text-muted-foreground truncate mt-0.5">{op.email}</div>
 								</div>
 							</div>
 
-							<div class="card-head-actions">
-								<button
-									class="card-btn card-btn--limits"
-									onclick={() => openEditLimits(op)}
-									title="Change workload capacity limits for this operator"
-								>
-									<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-										<path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z" />
-										<circle cx="12" cy="12" r="3" />
-									</svg>
-									<span>Limits</span>
-								</button>
-							</div>
+							<button
+								type="button"
+								class="inline-flex items-center gap-1.5 h-8 px-2.5 rounded-lg text-xs font-semibold border border-border bg-background text-foreground hover:bg-accent hover:border-primary/30 hover:text-primary transition-colors cursor-pointer shrink-0 whitespace-nowrap"
+								onclick={() => openEditLimits(op)}
+								title="Change workload capacity limits for this operator"
+							>
+								<svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+									<path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z" />
+									<circle cx="12" cy="12" r="3" />
+								</svg>
+								<span>Limits</span>
+							</button>
 						</div>
 
 						<!-- Capacity meters -->
-						<div class="meters-strip">
-							<div class="meter-col">
-								<div class="meter-label-row">
-									<span class="meter-title text-blue-600">Visas</span>
-									<span class="meter-stat"><strong>{op.visaActive}</strong> / {op.visaLimit}</span>
+						<div class="grid grid-cols-3 gap-3 bg-muted/35 p-3 rounded-xl border border-border/60">
+							<div class="flex flex-col gap-1.5 min-w-0">
+								<div class="flex items-baseline justify-between gap-1 text-xs">
+									<span class="font-bold text-blue-600 dark:text-blue-400">Visas</span>
+									<span class="text-muted-foreground tabular-nums whitespace-nowrap">
+										<strong class="text-foreground">{op.visaActive}</strong>/{op.visaLimit}
+									</span>
 								</div>
-								<div class="progress-track">
+								<div class="h-1.5 bg-muted rounded-full overflow-hidden">
 									<div
-										class="progress-bar progress-bar--blue"
-										class:progress-bar--full={op.visaActive >= op.visaLimit}
+										class={['h-full rounded-full transition-all duration-300', op.visaActive >= op.visaLimit ? 'bg-rose-500' : 'bg-blue-600'].join(' ')}
 										style="width: {getPercent(op.visaActive, op.visaLimit)}%"
 									></div>
 								</div>
 							</div>
 
-							<div class="meter-col">
-								<div class="meter-label-row">
-									<span class="meter-title text-purple-600">VFS</span>
-									<span class="meter-stat"><strong>{op.vfsActive}</strong> / {op.vfsLimit}</span>
+							<div class="flex flex-col gap-1.5 min-w-0">
+								<div class="flex items-baseline justify-between gap-1 text-xs">
+									<span class="font-bold text-purple-600 dark:text-purple-400">VFS</span>
+									<span class="text-muted-foreground tabular-nums whitespace-nowrap">
+										<strong class="text-foreground">{op.vfsActive}</strong>/{op.vfsLimit}
+									</span>
 								</div>
-								<div class="progress-track">
+								<div class="h-1.5 bg-muted rounded-full overflow-hidden">
 									<div
-										class="progress-bar progress-bar--purple"
-										class:progress-bar--full={op.vfsActive >= op.vfsLimit}
+										class={['h-full rounded-full transition-all duration-300', op.vfsActive >= op.vfsLimit ? 'bg-rose-500' : 'bg-purple-600'].join(' ')}
 										style="width: {getPercent(op.vfsActive, op.vfsLimit)}%"
 									></div>
 								</div>
 							</div>
 
-							<div class="meter-col">
-								<div class="meter-label-row">
-									<span class="meter-title text-emerald-600">Holidays</span>
-									<span class="meter-stat"><strong>{op.holidayActive}</strong> / {op.holidayLimit}</span>
+							<div class="flex flex-col gap-1.5 min-w-0">
+								<div class="flex items-baseline justify-between gap-1 text-xs">
+									<span class="font-bold text-emerald-600 dark:text-emerald-400">Holidays</span>
+									<span class="text-muted-foreground tabular-nums whitespace-nowrap">
+										<strong class="text-foreground">{op.holidayActive}</strong>/{op.holidayLimit}
+									</span>
 								</div>
-								<div class="progress-track">
+								<div class="h-1.5 bg-muted rounded-full overflow-hidden">
 									<div
-										class="progress-bar progress-bar--emerald"
-										class:progress-bar--full={op.holidayActive >= op.holidayLimit}
+										class={['h-full rounded-full transition-all duration-300', op.holidayActive >= op.holidayLimit ? 'bg-rose-500' : 'bg-emerald-600'].join(' ')}
 										style="width: {getPercent(op.holidayActive, op.holidayLimit)}%"
 									></div>
 								</div>
@@ -769,25 +894,23 @@
 						</div>
 
 						<!-- Output badge + Tasks toggle -->
-						<div class="card-footer-strip">
-							<div class="output-indicator">
-								<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+						<div class="flex items-center justify-between gap-3 pt-3 border-t border-border/60">
+							<div class="inline-flex items-center gap-1.5 text-xs font-medium text-emerald-600 dark:text-emerald-400 tabular-nums">
+								<svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
 									<polyline points="20 6 9 17 4 12" />
 								</svg>
 								<span><strong>{op.completedTodayCount}</strong> completed today</span>
 							</div>
 
 							<button
-								class="toggle-tasks-btn"
-								onclick={() => (expandedOperatorId = isExpanded ? null : op.userId)}
+								type="button"
+								class="inline-flex items-center gap-1 text-xs font-semibold text-primary hover:underline cursor-pointer tabular-nums whitespace-nowrap"
+								onclick={() => toggleExpand(op.userId)}
 								aria-expanded={isExpanded}
 							>
 								<span>{isExpanded ? 'Hide Claimed Tasks' : `View Claimed Tasks (${totalOpActive})`}</span>
 								<svg
-									class="chevron-icon"
-									class:rotated={isExpanded}
-									width="14"
-									height="14"
+									class={['w-3.5 h-3.5 transition-transform duration-200', isExpanded ? 'rotate-180' : ''].join(' ')}
 									viewBox="0 0 24 24"
 									fill="none"
 									stroke="currentColor"
@@ -800,48 +923,62 @@
 
 						<!-- Collapsible Active Tasks Panel -->
 						{#if isExpanded}
-							<div class="active-tasks-drawer">
+							<div class="pt-3 border-t border-border space-y-2.5">
 								{#if !op.activeItems || op.activeItems.length === 0}
-									<div class="no-tasks-box">
-										<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+									<div class="flex items-center gap-2 p-3 rounded-xl bg-muted/40 text-xs text-muted-foreground">
+										<svg class="w-4 h-4 text-emerald-500 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
 											<path d="M22 11.08V12a10 10 0 1 1-5.93-9.14" />
 											<polyline points="22 4 12 14.01 9 11.01" />
 										</svg>
 										<span>No active tasks in progress. Operator is ready for assignments.</span>
 									</div>
 								{:else}
-									<div class="tasks-table-wrap">
-										<table class="tasks-table">
-											<thead>
-												<tr>
-													<th>Service</th>
-													<th>Reference</th>
-													<th>Assigned At</th>
-													<th class="text-right">Admin Actions</th>
+									{#if op.activeItems.length > 5}
+										<div class="flex items-center justify-between gap-2">
+											<input
+												type="search"
+												placeholder="Filter document no or ID..."
+												bind:value={taskSearchQuery}
+												class="h-8 px-3 rounded-lg border border-border bg-background text-foreground text-xs outline-none focus:border-primary w-full sm:w-64"
+											/>
+											<span class="text-[11px] text-muted-foreground shrink-0 tabular-nums">
+												{visibleTasks.length} / {op.activeItems.length}
+											</span>
+										</div>
+									{/if}
+									<div class="max-h-[360px] overflow-auto border border-border rounded-xl">
+										<table class="w-full min-w-[480px] border-collapse text-xs">
+											<thead class="sticky top-0 z-10 bg-muted/90 backdrop-blur-xs border-b border-border">
+												<tr class="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+													<th class="px-3 py-2 text-left">Service</th>
+													<th class="px-3 py-2 text-left">Reference</th>
+													<th class="px-3 py-2 text-left whitespace-nowrap">Assigned At</th>
+													<th class="px-3 py-2 text-right whitespace-nowrap">Admin Actions</th>
 												</tr>
 											</thead>
-											<tbody>
-												{#each op.activeItems as item (item.assignmentId)}
-													<tr>
-														<td>
+											<tbody class="divide-y divide-border/50">
+												{#each visibleTasks as item (item.assignmentId)}
+													<tr class="hover:bg-muted/20">
+														<td class="px-3 py-2 text-left whitespace-nowrap">
 															<AssignmentBadge type={item.entityType} />
 														</td>
-														<td>
+														<td class="px-3 py-2 text-left">
 															<a
 																href={getDetailRoute(item)}
-																class="task-ref-link"
+																class="font-mono font-semibold text-primary hover:underline"
 																title="Open application details"
 															>
 																{item.entityDocumentNumber || `#${item.entityType}-${item.entityId}`}
 															</a>
 														</td>
-														<td class="text-xs text-muted-foreground whitespace-nowrap">
+														<td class="px-3 py-2 text-left text-muted-foreground font-mono whitespace-nowrap">
 															{formatDate(item.assignedAt)}
 														</td>
-														<td class="text-right">
-															<div class="task-action-btns">
+														<td class="px-3 py-2 text-right whitespace-nowrap">
+															<div class="inline-flex items-center justify-end gap-1.5">
 																<button
-																	class="mini-btn mini-btn--reassign"
+																	type="button"
+																	class="px-2 py-1 rounded-md text-[11px] font-semibold border border-border bg-background text-foreground hover:bg-blue-500/10 hover:border-blue-500 hover:text-blue-600 dark:hover:text-blue-400 transition-colors cursor-pointer disabled:opacity-50"
 																	onclick={() => openReassign(item, op)}
 																	disabled={isActionLoading}
 																	title="Reassign to another operator"
@@ -849,7 +986,8 @@
 																	Reassign
 																</button>
 																<button
-																	class="mini-btn mini-btn--release"
+																	type="button"
+																	class="px-2 py-1 rounded-md text-[11px] font-semibold border border-border bg-background text-foreground hover:bg-rose-500/10 hover:border-rose-500 hover:text-rose-600 dark:hover:text-rose-400 transition-colors cursor-pointer disabled:opacity-50"
 																	onclick={() => handleRelease(item, op.name)}
 																	disabled={isActionLoading}
 																	title="Release task back to unclaimed pending queue"
@@ -875,77 +1013,94 @@
 
 <!-- Edit Limits Modal -->
 {#if editingLimitsOperator}
-	<div class="modal-backdrop" onclick={closeEditLimits} role="presentation">
+	<div class="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4" onclick={closeEditLimits} role="presentation">
 		<div
-			class="modal-box"
+			class="bg-card text-card-foreground border border-border rounded-2xl max-w-md w-full shadow-2xl overflow-hidden outline-none"
 			onclick={(e) => e.stopPropagation()}
 			role="dialog"
 			tabindex="-1"
 			aria-labelledby="modal-title"
 			aria-modal="true"
 		>
-			<div class="modal-header">
+			<div class="flex items-start justify-between px-6 py-4 border-b border-border">
 				<div>
-					<h3 id="modal-title" class="text-lg font-bold">Edit Workload Capacity</h3>
+					<h3 id="modal-title" class="text-base font-bold text-foreground">Edit Workload Capacity</h3>
 					<p class="text-xs text-muted-foreground mt-0.5">
-						Adjust concurrent processing limits for <strong>{editingLimitsOperator.name}</strong>
+						Adjust concurrent processing limits for <strong class="text-foreground">{editingLimitsOperator.name}</strong>
 					</p>
 				</div>
-				<button class="modal-close" onclick={closeEditLimits} aria-label="Close modal">×</button>
+				<button
+					type="button"
+					class="text-muted-foreground hover:text-foreground text-xl leading-none cursor-pointer"
+					onclick={closeEditLimits}
+					aria-label="Close modal"
+				>
+					×
+				</button>
 			</div>
 
-			<div class="modal-body">
-				<div class="limit-input-group">
-					<label for="visa-limit" class="limit-label">
-						<span class="font-semibold text-blue-600">Visas Max Limit</span>
-						<span class="text-xs text-muted-foreground">Current active: {editingLimitsOperator.visaActive}</span>
+			<div class="p-6 space-y-4">
+				<div class="space-y-1.5">
+					<label for="visa-limit" class="flex items-center justify-between text-xs">
+						<span class="font-semibold text-blue-600 dark:text-blue-400">Visas Max Limit</span>
+						<span class="text-muted-foreground tabular-nums">Current active: {editingLimitsOperator.visaActive}</span>
 					</label>
 					<input
 						id="visa-limit"
 						type="number"
 						min="1"
-						max="50"
+						max="1000"
 						bind:value={editVisaLimit}
-						class="limit-input"
+						class="w-full h-9.5 px-3 rounded-lg border border-border bg-background text-foreground text-sm outline-none focus:border-primary focus:ring-2 focus:ring-primary/15"
 					/>
 				</div>
 
-				<div class="limit-input-group">
-					<label for="vfs-limit" class="limit-label">
-						<span class="font-semibold text-purple-600">VFS Appointments Max Limit</span>
-						<span class="text-xs text-muted-foreground">Current active: {editingLimitsOperator.vfsActive}</span>
+				<div class="space-y-1.5">
+					<label for="vfs-limit" class="flex items-center justify-between text-xs">
+						<span class="font-semibold text-purple-600 dark:text-purple-400">VFS Appointments Max Limit</span>
+						<span class="text-muted-foreground tabular-nums">Current active: {editingLimitsOperator.vfsActive}</span>
 					</label>
 					<input
 						id="vfs-limit"
 						type="number"
 						min="1"
-						max="50"
+						max="1000"
 						bind:value={editVfsLimit}
-						class="limit-input"
+						class="w-full h-9.5 px-3 rounded-lg border border-border bg-background text-foreground text-sm outline-none focus:border-primary focus:ring-2 focus:ring-primary/15"
 					/>
 				</div>
 
-				<div class="limit-input-group">
-					<label for="holiday-limit" class="limit-label">
-						<span class="font-semibold text-emerald-600">Holiday Packages Max Limit</span>
-						<span class="text-xs text-muted-foreground">Current active: {editingLimitsOperator.holidayActive}</span>
+				<div class="space-y-1.5">
+					<label for="holiday-limit" class="flex items-center justify-between text-xs">
+						<span class="font-semibold text-emerald-600 dark:text-emerald-400">Holiday Packages Max Limit</span>
+						<span class="text-muted-foreground tabular-nums">Current active: {editingLimitsOperator.holidayActive}</span>
 					</label>
 					<input
 						id="holiday-limit"
 						type="number"
 						min="1"
-						max="50"
+						max="1000"
 						bind:value={editHolidayLimit}
-						class="limit-input"
+						class="w-full h-9.5 px-3 rounded-lg border border-border bg-background text-foreground text-sm outline-none focus:border-primary focus:ring-2 focus:ring-primary/15"
 					/>
 				</div>
 			</div>
 
-			<div class="modal-footer">
-				<button class="modal-btn modal-btn--secondary" onclick={closeEditLimits} disabled={isSavingLimits}>
+			<div class="flex items-center justify-end gap-2.5 px-6 py-4 border-t border-border bg-muted/20">
+				<button
+					type="button"
+					class="px-4 py-2 rounded-lg border border-border bg-card text-foreground text-xs font-semibold hover:bg-accent transition-colors cursor-pointer disabled:opacity-50"
+					onclick={closeEditLimits}
+					disabled={isSavingLimits}
+				>
 					Cancel
 				</button>
-				<button class="modal-btn modal-btn--primary" onclick={saveLimits} disabled={isSavingLimits}>
+				<button
+					type="button"
+					class="px-4 py-2 rounded-lg bg-primary text-primary-foreground text-xs font-semibold hover:opacity-90 transition-opacity cursor-pointer disabled:opacity-50"
+					onclick={saveLimits}
+					disabled={isSavingLimits}
+				>
 					{isSavingLimits ? 'Saving...' : 'Save Limits'}
 				</button>
 			</div>
@@ -955,32 +1110,39 @@
 
 <!-- Reassign Modal -->
 {#if reassigningItem}
-	<div class="modal-backdrop" onclick={closeReassign} role="presentation">
+	<div class="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4" onclick={closeReassign} role="presentation">
 		<div
-			class="modal-box"
+			class="bg-card text-card-foreground border border-border rounded-2xl max-w-md w-full shadow-2xl overflow-hidden outline-none"
 			onclick={(e) => e.stopPropagation()}
 			role="dialog"
 			tabindex="-1"
 			aria-labelledby="reassign-modal-title"
 			aria-modal="true"
 		>
-			<div class="modal-header">
+			<div class="flex items-start justify-between px-6 py-4 border-b border-border">
 				<div>
-					<h3 id="reassign-modal-title" class="text-lg font-bold">Reassign Application</h3>
+					<h3 id="reassign-modal-title" class="text-base font-bold text-foreground">Reassign Application</h3>
 					<p class="text-xs text-muted-foreground mt-0.5">
-						Move <strong>{reassigningItem.item.entityDocumentNumber || `#${reassigningItem.item.entityId}`}</strong> ({reassigningItem.item.entityType})
-						from <strong>{reassigningItem.currentOp.name}</strong>
+						Move <strong class="text-foreground">{reassigningItem.item.entityDocumentNumber || `#${reassigningItem.item.entityId}`}</strong> ({reassigningItem.item.entityType})
+						from <strong class="text-foreground">{reassigningItem.currentOp.name}</strong>
 					</p>
 				</div>
-				<button class="modal-close" onclick={closeReassign} aria-label="Close modal">×</button>
+				<button
+					type="button"
+					class="text-muted-foreground hover:text-foreground text-xl leading-none cursor-pointer"
+					onclick={closeReassign}
+					aria-label="Close modal"
+				>
+					×
+				</button>
 			</div>
 
-			<div class="modal-body">
-				<div class="limit-input-group">
-					<label for="target-op" class="limit-label font-semibold">Select Destination Operator</label>
+			<div class="p-6 space-y-4">
+				<div class="space-y-1.5">
+					<label for="target-op" class="block text-xs font-semibold text-foreground">Select Destination Operator</label>
 					<select
 						id="target-op"
-						class="limit-input"
+						class="w-full h-9.5 px-3 rounded-lg border border-border bg-background text-foreground text-sm outline-none focus:border-primary focus:ring-2 focus:ring-primary/15"
 						bind:value={reassignTargetUserId}
 					>
 						<option value={0}>-- Choose Operator --</option>
@@ -992,24 +1154,30 @@
 					</select>
 				</div>
 
-				<div class="limit-input-group">
-					<label for="reassign-reason" class="limit-label">Reason / Administrative Note (Optional)</label>
+				<div class="space-y-1.5">
+					<label for="reassign-reason" class="block text-xs font-semibold text-foreground">Reason / Administrative Note (Optional)</label>
 					<input
 						id="reassign-reason"
 						type="text"
 						placeholder="e.g. Workload balancing, Operator leave, High priority handover"
 						bind:value={reassignReason}
-						class="limit-input"
+						class="w-full h-9.5 px-3 rounded-lg border border-border bg-background text-foreground text-sm outline-none focus:border-primary focus:ring-2 focus:ring-primary/15"
 					/>
 				</div>
 			</div>
 
-			<div class="modal-footer">
-				<button class="modal-btn modal-btn--secondary" onclick={closeReassign} disabled={isActionLoading}>
+			<div class="flex items-center justify-end gap-2.5 px-6 py-4 border-t border-border bg-muted/20">
+				<button
+					type="button"
+					class="px-4 py-2 rounded-lg border border-border bg-card text-foreground text-xs font-semibold hover:bg-accent transition-colors cursor-pointer disabled:opacity-50"
+					onclick={closeReassign}
+					disabled={isActionLoading}
+				>
 					Cancel
 				</button>
 				<button
-					class="modal-btn modal-btn--primary"
+					type="button"
+					class="px-4 py-2 rounded-lg bg-primary text-primary-foreground text-xs font-semibold hover:opacity-90 transition-opacity cursor-pointer disabled:opacity-50"
 					onclick={confirmReassign}
 					disabled={isActionLoading || !reassignTargetUserId}
 				>
@@ -1019,979 +1187,3 @@
 		</div>
 	</div>
 {/if}
-
-<style>
-	@import '$lib/theme/queue-styles.css';
-
-	.command-center-page {
-		max-width: 1320px;
-		margin: 0 auto;
-		display: flex;
-		flex-direction: column;
-		gap: 1.5rem;
-		padding-bottom: 3rem;
-	}
-
-	.page-header {
-		display: flex;
-		justify-content: space-between;
-		align-items: flex-start;
-		gap: 1.5rem;
-		flex-wrap: wrap;
-	}
-
-	.breadcrumb {
-		display: flex;
-		align-items: center;
-		gap: 0.5rem;
-		font-size: 0.8125rem;
-		color: hsl(var(--muted-foreground));
-		margin-bottom: 0.375rem;
-	}
-
-	.breadcrumb a {
-		color: inherit;
-		text-decoration: none;
-	}
-
-	.breadcrumb a:hover {
-		color: hsl(var(--foreground));
-	}
-
-	.breadcrumb-separator {
-		opacity: 0.5;
-	}
-
-	.breadcrumb-current {
-		color: hsl(var(--foreground));
-		font-weight: 500;
-	}
-
-	.title-row {
-		display: flex;
-		align-items: center;
-		gap: 0.75rem;
-		flex-wrap: wrap;
-	}
-
-	.page-title {
-		font-size: 1.625rem;
-		font-weight: 800;
-		letter-spacing: -0.02em;
-		color: hsl(var(--foreground));
-		margin: 0;
-	}
-
-	.role-badge {
-		font-size: 0.75rem;
-		font-weight: 700;
-		padding: 0.2rem 0.6rem;
-		border-radius: 9999px;
-		background: hsl(215 89% 53% / 0.12);
-		color: hsl(215 89% 45%);
-		border: 1px solid hsl(215 89% 53% / 0.3);
-		text-transform: uppercase;
-		letter-spacing: 0.04em;
-	}
-
-	.page-desc {
-		font-size: 0.875rem;
-		color: hsl(var(--muted-foreground));
-		margin: 0.25rem 0 0;
-		max-width: 760px;
-	}
-
-	.action-btn {
-		display: inline-flex;
-		align-items: center;
-		gap: 0.5rem;
-		padding: 0.55rem 1rem;
-		border-radius: 0.625rem;
-		font-size: 0.875rem;
-		font-weight: 600;
-		cursor: pointer;
-		border: 1px solid hsl(var(--border));
-		background: hsl(var(--card));
-		color: hsl(var(--foreground));
-		transition: all 0.15s ease;
-		box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
-	}
-
-	.action-btn:hover:not(:disabled) {
-		background: hsl(var(--accent));
-	}
-
-	.spinning {
-		animation: spin 0.8s linear infinite;
-	}
-
-	@keyframes spin {
-		from { transform: rotate(0deg); }
-		to { transform: rotate(360deg); }
-	}
-
-	.toast-banner {
-		display: flex;
-		align-items: center;
-		gap: 0.625rem;
-		padding: 0.75rem 1.25rem;
-		border-radius: 0.75rem;
-		background: hsl(142 76% 36% / 0.12);
-		border: 1px solid hsl(142 76% 36% / 0.3);
-		color: hsl(142 76% 28%);
-		font-size: 0.875rem;
-		font-weight: 600;
-	}
-
-	.error-banner {
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		padding: 0.75rem 1.25rem;
-		border-radius: 0.75rem;
-		background: hsl(0 84% 60% / 0.1);
-		border: 1px solid hsl(0 84% 60% / 0.25);
-		color: hsl(0 84% 45%);
-		font-size: 0.875rem;
-	}
-
-	.retry-link {
-		font-weight: 600;
-		text-decoration: underline;
-		cursor: pointer;
-		background: none;
-		border: none;
-		color: inherit;
-	}
-
-	/* Toolbar */
-	.toolbar-wrap {
-		display: flex;
-		justify-content: space-between;
-		align-items: center;
-		gap: 1rem;
-		flex-wrap: wrap;
-	}
-
-	.search-box {
-		position: relative;
-		flex: 1;
-		max-width: 400px;
-	}
-
-	.search-icon {
-		position: absolute;
-		left: 0.875rem;
-		top: 50%;
-		transform: translateY(-50%);
-		color: hsl(var(--muted-foreground));
-		pointer-events: none;
-	}
-
-	.search-input {
-		width: 100%;
-		padding: 0.55rem 2rem 0.55rem 2.375rem;
-		border-radius: 0.625rem;
-		border: 1px solid hsl(var(--border));
-		background: #ffffff;
-		font-size: 0.875rem;
-		outline: none;
-		color: hsl(var(--foreground));
-		transition: border-color 0.15s ease;
-	}
-
-	.search-input:focus {
-		border-color: hsl(var(--primary));
-		box-shadow: 0 0 0 3px hsl(var(--primary) / 0.1);
-	}
-
-	.search-clear {
-		position: absolute;
-		right: 0.625rem;
-		top: 50%;
-		transform: translateY(-50%);
-		background: none;
-		border: none;
-		font-size: 1.125rem;
-		color: hsl(var(--muted-foreground));
-		cursor: pointer;
-		line-height: 1;
-	}
-
-	.toolbar-right {
-		display: flex;
-		align-items: center;
-		gap: 1rem;
-		flex-wrap: wrap;
-	}
-
-	.toolbar-hint {
-		font-size: 0.8125rem;
-		color: hsl(var(--muted-foreground));
-	}
-
-	.view-mode-group {
-		display: inline-flex;
-		align-items: center;
-		border: 1px solid hsl(var(--border));
-		border-radius: 0.5rem;
-		overflow: hidden;
-		background: hsl(var(--card));
-	}
-
-	.view-mode-btn {
-		display: inline-flex;
-		align-items: center;
-		gap: 0.35rem;
-		padding: 0.4rem 0.75rem;
-		font-size: 0.75rem;
-		font-weight: 600;
-		background: transparent;
-		color: hsl(var(--muted-foreground));
-		border: none;
-		cursor: pointer;
-		transition: all 0.15s ease;
-	}
-
-	.view-mode-btn:hover {
-		color: hsl(var(--foreground));
-	}
-
-	.view-mode-btn--active {
-		background: hsl(var(--primary) / 0.12);
-		color: hsl(var(--primary));
-	}
-
-	/* Table Layout */
-	.table-wrap {
-		background: #ffffff;
-		border: 1px solid hsl(var(--border));
-		border-radius: 0.875rem;
-		overflow: hidden;
-		box-shadow: 0 2px 6px rgba(0, 0, 0, 0.03);
-	}
-
-	.data-table {
-		width: 100%;
-		border-collapse: collapse;
-		font-size: 0.875rem;
-	}
-
-	.data-table thead {
-		background: hsl(var(--muted) / 0.35);
-	}
-
-	.data-table th {
-		padding: 0.75rem 1rem;
-		font-size: 0.75rem;
-		font-weight: 700;
-		color: hsl(var(--muted-foreground));
-		border-bottom: 1px solid hsl(var(--border));
-		text-transform: uppercase;
-		letter-spacing: 0.03em;
-		white-space: nowrap;
-	}
-
-	.data-table td {
-		padding: 0.875rem 1rem;
-		border-bottom: 1px solid hsl(var(--border) / 0.5);
-		vertical-align: middle;
-	}
-
-	.data-table__row {
-		transition: background-color 0.12s ease;
-	}
-
-	.data-table__row:hover {
-		background-color: hsl(var(--muted) / 0.25);
-	}
-
-	.data-table__row.row--expanded {
-		background-color: hsl(var(--primary) / 0.03);
-	}
-
-	.operator-profile-cell {
-		display: flex;
-		align-items: center;
-		gap: 0.75rem;
-	}
-
-	.avatar-circle-sm {
-		width: 34px;
-		height: 34px;
-		border-radius: 50%;
-		background: hsl(var(--primary) / 0.12);
-		color: hsl(var(--primary));
-		display: flex;
-		align-items: center;
-		justify-content: center;
-		font-weight: 700;
-		font-size: 0.875rem;
-		flex-shrink: 0;
-	}
-
-	.status-indicator {
-		display: inline-flex;
-		align-items: center;
-		gap: 0.35rem;
-		font-size: 0.75rem;
-		font-weight: 600;
-		color: hsl(142 76% 32%);
-	}
-
-	.status-dot {
-		width: 7px;
-		height: 7px;
-		border-radius: 50%;
-		background: hsl(142 76% 36%);
-	}
-
-	.status-indicator--inactive {
-		color: hsl(var(--muted-foreground));
-	}
-
-	.status-indicator--inactive .status-dot {
-		background: hsl(var(--muted-foreground));
-	}
-
-	/* Capacity Cell */
-	.capacity-cell {
-		display: flex;
-		flex-direction: column;
-		gap: 0.25rem;
-		min-width: 95px;
-	}
-
-	.capacity-stat {
-		font-size: 0.8125rem;
-	}
-
-	.capacity-sep {
-		color: hsl(var(--muted-foreground) / 0.6);
-		margin: 0 0.15rem;
-	}
-
-	.table-progress-track {
-		height: 4px;
-		background: hsl(var(--muted));
-		border-radius: 9999px;
-		overflow: hidden;
-		width: 100%;
-	}
-
-	.table-progress-bar {
-		height: 100%;
-		border-radius: 9999px;
-		transition: width 0.3s ease;
-	}
-
-	.table-progress-bar--full {
-		background-color: hsl(0 84% 60%) !important;
-	}
-
-	.in-flight-badge {
-		display: inline-flex;
-		padding: 0.2rem 0.65rem;
-		border-radius: 9999px;
-		font-size: 0.75rem;
-		font-weight: 700;
-		background: hsl(38 92% 50% / 0.15);
-		color: hsl(38 92% 38%);
-		border: 1px solid hsl(38 92% 50% / 0.3);
-		white-space: nowrap;
-	}
-
-	.in-flight-badge--zero {
-		background: hsl(var(--muted) / 0.4);
-		color: hsl(var(--muted-foreground));
-		border-color: hsl(var(--border));
-	}
-
-	.completed-today-badge {
-		display: inline-flex;
-		align-items: center;
-		gap: 0.25rem;
-		padding: 0.2rem 0.65rem;
-		border-radius: 9999px;
-		font-size: 0.75rem;
-		font-weight: 700;
-		background: hsl(142 76% 36% / 0.12);
-		color: hsl(142 76% 30%);
-		border: 1px solid hsl(142 76% 36% / 0.25);
-		white-space: nowrap;
-	}
-
-	.table-action-btns {
-		display: inline-flex;
-		align-items: center;
-		gap: 0.5rem;
-		justify-content: flex-end;
-	}
-
-	.table-btn {
-		display: inline-flex;
-		align-items: center;
-		gap: 0.35rem;
-		padding: 0.35rem 0.65rem;
-		font-size: 0.75rem;
-		font-weight: 600;
-		border-radius: 0.5rem;
-		border: 1px solid hsl(var(--border));
-		background: #ffffff;
-		cursor: pointer;
-		transition: all 0.15s ease;
-		color: hsl(var(--foreground));
-	}
-
-	.table-btn--tasks:hover,
-	.table-btn--tasks.table-btn--active {
-		background: hsl(var(--primary) / 0.1);
-		border-color: hsl(var(--primary) / 0.4);
-		color: hsl(var(--primary));
-	}
-
-	.table-btn--limits:hover {
-		background: hsl(var(--muted));
-		color: hsl(var(--foreground));
-	}
-
-	.chevron-mini {
-		transition: transform 0.2s ease;
-	}
-
-	.chevron-mini.rotated {
-		transform: rotate(180deg);
-	}
-
-	/* Accordion Sub-row */
-	.accordion-subrow {
-		background: hsl(var(--muted) / 0.15);
-	}
-
-	.accordion-cell {
-		padding: 0 !important;
-		border-bottom: 2px solid hsl(var(--border)) !important;
-	}
-
-	.tasks-drawer-inner {
-		padding: 1.25rem 1.5rem;
-		border-top: 1px dashed hsl(var(--border));
-	}
-
-	.drawer-header {
-		display: flex;
-		justify-content: space-between;
-		align-items: center;
-		gap: 1rem;
-		margin-bottom: 0.875rem;
-		flex-wrap: wrap;
-	}
-
-	.no-tasks-subrow {
-		display: flex;
-		align-items: center;
-		gap: 0.625rem;
-		padding: 0.875rem 1rem;
-		border-radius: 0.625rem;
-		background: #ffffff;
-		border: 1px solid hsl(var(--border));
-		font-size: 0.8125rem;
-		color: hsl(var(--muted-foreground));
-	}
-
-	.subtable-wrap {
-		background: #ffffff;
-		border: 1px solid hsl(var(--border));
-		border-radius: 0.625rem;
-		overflow: hidden;
-	}
-
-	.subtable {
-		width: 100%;
-		border-collapse: collapse;
-		font-size: 0.8125rem;
-	}
-
-	.subtable th {
-		padding: 0.5rem 0.875rem;
-		text-align: left;
-		font-weight: 700;
-		color: hsl(var(--muted-foreground));
-		background: hsl(var(--muted) / 0.3);
-		border-bottom: 1px solid hsl(var(--border));
-		font-size: 0.6875rem;
-		text-transform: uppercase;
-		letter-spacing: 0.03em;
-	}
-
-	.subtable td {
-		padding: 0.625rem 0.875rem;
-		border-bottom: 1px solid hsl(var(--border) / 0.4);
-		vertical-align: middle;
-	}
-
-	.subtask-link {
-		color: hsl(var(--primary));
-		text-decoration: none;
-	}
-
-	.subtask-link:hover {
-		text-decoration: underline;
-	}
-
-	.subtable-actions {
-		display: inline-flex;
-		gap: 0.375rem;
-		justify-content: flex-end;
-	}
-
-	.mini-btn {
-		font-size: 0.6875rem;
-		font-weight: 600;
-		padding: 0.25rem 0.55rem;
-		border-radius: 0.375rem;
-		border: 1px solid hsl(var(--border));
-		background: #ffffff;
-		cursor: pointer;
-		transition: all 0.15s ease;
-	}
-
-	.mini-btn--reassign:hover:not(:disabled) {
-		background: hsl(215 89% 53% / 0.1);
-		border-color: hsl(215 89% 53%);
-		color: hsl(215 89% 45%);
-	}
-
-	.mini-btn--release:hover:not(:disabled) {
-		background: hsl(0 84% 60% / 0.1);
-		border-color: hsl(0 84% 60%);
-		color: hsl(0 84% 45%);
-	}
-
-	/* Cards View */
-	.operators-grid {
-		display: grid;
-		grid-template-columns: repeat(auto-fill, minmax(400px, 1fr));
-		gap: 1.25rem;
-	}
-
-	@media (max-width: 640px) {
-		.operators-grid {
-			grid-template-columns: 1fr;
-		}
-	}
-
-	.operator-card {
-		background: #ffffff;
-		border: 1px solid hsl(var(--border));
-		border-radius: 0.875rem;
-		padding: 1.25rem;
-		box-shadow: 0 2px 6px rgba(0, 0, 0, 0.03);
-		display: flex;
-		flex-direction: column;
-		gap: 1.125rem;
-		transition: border-color 0.15s ease, box-shadow 0.15s ease;
-	}
-
-	.operator-card:hover {
-		box-shadow: 0 4px 12px rgba(0, 0, 0, 0.06);
-	}
-
-	.operator-card--expanded {
-		border-color: hsl(var(--primary) / 0.5);
-	}
-
-	.card-head {
-		display: flex;
-		justify-content: space-between;
-		align-items: flex-start;
-		gap: 0.75rem;
-	}
-
-	.card-user-info {
-		display: flex;
-		align-items: center;
-		gap: 0.875rem;
-	}
-
-	.avatar-circle {
-		width: 44px;
-		height: 44px;
-		border-radius: 50%;
-		background: hsl(var(--primary) / 0.1);
-		color: hsl(var(--primary));
-		display: flex;
-		align-items: center;
-		justify-content: center;
-		font-weight: 700;
-		font-size: 1.125rem;
-		flex-shrink: 0;
-	}
-
-	.operator-name {
-		font-size: 1rem;
-		font-weight: 700;
-		color: hsl(var(--foreground));
-		margin: 0;
-	}
-
-	.operator-email {
-		font-size: 0.75rem;
-		color: hsl(var(--muted-foreground));
-		margin-top: 0.125rem;
-	}
-
-	.user-type-tag {
-		font-size: 0.6875rem;
-		font-weight: 600;
-		padding: 0.15rem 0.5rem;
-		border-radius: 9999px;
-		background: hsl(var(--muted));
-		color: hsl(var(--muted-foreground));
-		text-transform: uppercase;
-	}
-
-	.user-type-tag--admin {
-		background: hsl(270 70% 55% / 0.12);
-		color: hsl(270 70% 45%);
-	}
-
-	.card-btn {
-		display: inline-flex;
-		align-items: center;
-		gap: 0.35rem;
-		padding: 0.35rem 0.65rem;
-		font-size: 0.75rem;
-		font-weight: 600;
-		border-radius: 0.5rem;
-		border: 1px solid hsl(var(--border));
-		background: hsl(var(--card));
-		color: hsl(var(--foreground));
-		cursor: pointer;
-		transition: all 0.15s ease;
-	}
-
-	.card-btn:hover {
-		background: hsl(var(--accent));
-		border-color: hsl(var(--primary) / 0.3);
-		color: hsl(var(--primary));
-	}
-
-	.meters-strip {
-		display: grid;
-		grid-template-columns: repeat(3, 1fr);
-		gap: 0.75rem;
-		background: hsl(var(--muted) / 0.3);
-		padding: 0.875rem;
-		border-radius: 0.625rem;
-		border: 1px solid hsl(var(--border) / 0.6);
-	}
-
-	.meter-col {
-		display: flex;
-		flex-direction: column;
-		gap: 0.375rem;
-	}
-
-	.meter-label-row {
-		display: flex;
-		justify-content: space-between;
-		align-items: center;
-		font-size: 0.75rem;
-	}
-
-	.meter-title {
-		font-weight: 700;
-	}
-
-	.meter-stat {
-		color: hsl(var(--muted-foreground));
-	}
-
-	.progress-track {
-		height: 6px;
-		background: hsl(var(--muted));
-		border-radius: 9999px;
-		overflow: hidden;
-	}
-
-	.progress-bar {
-		height: 100%;
-		border-radius: 9999px;
-		transition: width 0.3s ease;
-	}
-
-	.progress-bar--blue { background: hsl(215 89% 53%); }
-	.progress-bar--purple { background: hsl(270 70% 55%); }
-	.progress-bar--emerald { background: hsl(142 76% 36%); }
-
-	.progress-bar--full {
-		background: hsl(0 84% 60%) !important;
-	}
-
-	.card-footer-strip {
-		display: flex;
-		justify-content: space-between;
-		align-items: center;
-		gap: 0.75rem;
-		border-top: 1px solid hsl(var(--border) / 0.6);
-		padding-top: 0.75rem;
-	}
-
-	.output-indicator {
-		display: inline-flex;
-		align-items: center;
-		gap: 0.375rem;
-		font-size: 0.75rem;
-		color: hsl(142 76% 30%);
-		font-weight: 500;
-	}
-
-	.toggle-tasks-btn {
-		display: inline-flex;
-		align-items: center;
-		gap: 0.375rem;
-		background: none;
-		border: none;
-		font-size: 0.8125rem;
-		font-weight: 600;
-		color: hsl(var(--primary));
-		cursor: pointer;
-		padding: 0;
-	}
-
-	.toggle-tasks-btn:hover {
-		text-decoration: underline;
-	}
-
-	.chevron-icon {
-		transition: transform 0.2s ease;
-	}
-
-	.chevron-icon.rotated {
-		transform: rotate(180deg);
-	}
-
-	.active-tasks-drawer {
-		border-top: 1px solid hsl(var(--border));
-		padding-top: 0.75rem;
-		margin-top: -0.25rem;
-	}
-
-	.no-tasks-box {
-		display: flex;
-		align-items: center;
-		gap: 0.625rem;
-		padding: 0.75rem;
-		border-radius: 0.5rem;
-		background: hsl(var(--muted) / 0.4);
-		font-size: 0.75rem;
-		color: hsl(var(--muted-foreground));
-	}
-
-	.tasks-table-wrap {
-		overflow-x: auto;
-	}
-
-	.tasks-table {
-		width: 100%;
-		border-collapse: collapse;
-		font-size: 0.75rem;
-	}
-
-	.tasks-table th {
-		text-align: left;
-		padding: 0.375rem 0.5rem;
-		font-weight: 600;
-		color: hsl(var(--muted-foreground));
-		border-bottom: 1px solid hsl(var(--border));
-	}
-
-	.tasks-table td {
-		padding: 0.5rem;
-		border-bottom: 1px solid hsl(var(--border) / 0.5);
-		vertical-align: middle;
-	}
-
-	.task-ref-link {
-		font-family: monospace;
-		font-weight: 600;
-		color: hsl(var(--primary));
-		text-decoration: none;
-	}
-
-	.task-ref-link:hover {
-		text-decoration: underline;
-	}
-
-	.task-action-btns {
-		display: inline-flex;
-		gap: 0.375rem;
-	}
-
-	/* Modals */
-	.modal-backdrop {
-		position: fixed;
-		inset: 0;
-		background: rgba(0, 0, 0, 0.45);
-		backdrop-filter: blur(2px);
-		display: flex;
-		align-items: center;
-		justify-content: center;
-		z-index: 50;
-		padding: 1rem;
-	}
-
-	.modal-box {
-		background: #ffffff;
-		border-radius: 1rem;
-		max-width: 480px;
-		width: 100%;
-		box-shadow: 0 10px 25px rgba(0, 0, 0, 0.15);
-		overflow: hidden;
-		animation: modalFadeIn 0.2s ease;
-		outline: none;
-	}
-
-	@keyframes modalFadeIn {
-		from { opacity: 0; transform: scale(0.96); }
-		to { opacity: 1; transform: scale(1); }
-	}
-
-	.modal-header {
-		display: flex;
-		justify-content: space-between;
-		align-items: flex-start;
-		padding: 1.25rem 1.5rem;
-		border-bottom: 1px solid hsl(var(--border));
-	}
-
-	.modal-close {
-		background: none;
-		border: none;
-		font-size: 1.5rem;
-		line-height: 1;
-		color: hsl(var(--muted-foreground));
-		cursor: pointer;
-	}
-
-	.modal-body {
-		padding: 1.25rem 1.5rem;
-		display: flex;
-		flex-direction: column;
-		gap: 1rem;
-	}
-
-	.limit-input-group {
-		display: flex;
-		flex-direction: column;
-		gap: 0.375rem;
-	}
-
-	.limit-label {
-		display: flex;
-		justify-content: space-between;
-		align-items: center;
-		font-size: 0.8125rem;
-	}
-
-	.limit-input {
-		width: 100%;
-		padding: 0.55rem 0.75rem;
-		border-radius: 0.5rem;
-		border: 1px solid hsl(var(--border));
-		font-size: 0.875rem;
-		outline: none;
-		color: hsl(var(--foreground));
-	}
-
-	.limit-input:focus {
-		border-color: hsl(var(--primary));
-		box-shadow: 0 0 0 3px hsl(var(--primary) / 0.1);
-	}
-
-	.modal-footer {
-		display: flex;
-		justify-content: flex-end;
-		gap: 0.75rem;
-		padding: 1rem 1.5rem;
-		border-top: 1px solid hsl(var(--border));
-		background: hsl(var(--muted) / 0.2);
-	}
-
-	.modal-btn {
-		padding: 0.5rem 1.125rem;
-		border-radius: 0.5rem;
-		font-size: 0.875rem;
-		font-weight: 600;
-		cursor: pointer;
-		border: none;
-		transition: all 0.15s ease;
-	}
-
-	.modal-btn--secondary {
-		background: hsl(var(--card));
-		border: 1px solid hsl(var(--border));
-		color: hsl(var(--foreground));
-	}
-
-	.modal-btn--secondary:hover:not(:disabled) {
-		background: hsl(var(--accent));
-	}
-
-	.modal-btn--primary {
-		background: hsl(var(--primary));
-		color: #ffffff;
-	}
-
-	.modal-btn--primary:hover:not(:disabled) {
-		background: hsl(var(--primary) / 0.9);
-	}
-
-	.restricted-banner {
-		display: flex;
-		align-items: center;
-		gap: 1.25rem;
-		padding: 2rem;
-		background: hsl(0 84% 60% / 0.08);
-		border: 1px solid hsl(0 84% 60% / 0.25);
-		border-radius: 1rem;
-		color: hsl(0 84% 40%);
-	}
-
-	.restricted-icon {
-		color: hsl(0 84% 50%);
-	}
-
-	.return-btn {
-		display: inline-block;
-		padding: 0.5rem 1rem;
-		border-radius: 0.5rem;
-		background: hsl(var(--primary));
-		color: #ffffff;
-		font-size: 0.8125rem;
-		font-weight: 600;
-		border: none;
-		cursor: pointer;
-	}
-
-	.empty-state {
-		text-align: center;
-		padding: 3rem 1.5rem;
-		background: #ffffff;
-		border: 1px solid hsl(var(--border));
-		border-radius: 0.875rem;
-	}
-
-	.empty-icon {
-		color: hsl(var(--muted-foreground));
-		margin-bottom: 0.5rem;
-	}
-
-	.loading-wrap {
-		background: #ffffff;
-		border: 1px solid hsl(var(--border));
-		border-radius: 0.875rem;
-		overflow: hidden;
-	}
-</style>
